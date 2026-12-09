@@ -9,3 +9,6 @@
 - insert:
     - id: workflow-map
       name: 'dsh-workflow-map'
+# 模型闹钟（进度心跳）默认开启、5 分钟一次；间隔也可在面板设置卡里调整并持久化到
+# ~/.dsh/workflow-map/heartbeat.json。组合层若要固定或关闭，可在本行下补一个 config 段并把
+# heartbeat.enabled 设为 false（设置卡的选择仍会覆盖它）。默认保持不写，让设置卡成为单一来源。

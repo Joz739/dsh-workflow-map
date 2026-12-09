@@ -193,6 +193,9 @@ var DICT_ZH = {
   "panel.settings.detail.title": "只看标题",
   "panel.settings.limit": "节点上限",
   "panel.settings.limit.all": "全部",
+  "panel.settings.heartbeat": "心跳间隔",
+  "panel.settings.heartbeat.off": "关闭",
+  "panel.settings.heartbeat.minute": " 分钟",
   "panel.settings.export": "工作流快照",
   "panel.settings.export.markdown": "复制 Markdown",
   "panel.settings.export.json": "复制 JSON",
@@ -459,6 +462,9 @@ var DICT_EN = {
   "panel.settings.detail.title": "Title only",
   "panel.settings.limit": "Node limit",
   "panel.settings.limit.all": "All",
+  "panel.settings.heartbeat": "Heartbeat interval",
+  "panel.settings.heartbeat.off": "Off",
+  "panel.settings.heartbeat.minute": " min",
   "panel.settings.export": "Workflow snapshot",
   "panel.settings.export.markdown": "Copy Markdown",
   "panel.settings.export.json": "Copy JSON",
@@ -1298,6 +1304,21 @@ function WorkflowMapPanel(props) {
       var patch = {};
       patch[setting] = value;
       updatePrefs(patch);
+      if (setting === "heartbeat") {
+        try {
+          if (typeof window !== "undefined" && window && typeof window.fetch === "function") {
+            window
+              .fetch(WF_HEARTBEAT_PATH, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ intervalMinutes: value }),
+              })
+              .catch(function () {});
+          }
+        } catch (error) {
+          // The host keeps its last interval; the panel already stored the choice locally.
+        }
+      }
     },
     onExportCopy: function (kind, element) {
       if (!model) return;
@@ -2109,6 +2130,8 @@ var __test = {
       motions: WF_MOTIONS,
       detailModes: WF_DETAIL_MODES,
       nodeLimits: WF_NODE_LIMITS,
+      heartbeatMinutes: WF_HEARTBEAT_MINUTES,
+      heartbeatDefault: WF_HEARTBEAT_DEFAULT,
       snapshotSchema: WF_SNAPSHOT_SCHEMA,
  // the single page's distances, the right page's kinds and its slot budget, so the
  // self-test asserts the SAME numbers the stylesheet is built from.

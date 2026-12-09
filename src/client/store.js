@@ -88,6 +88,7 @@ function wfDefaultPrefs() {
     motion: display.motion,
     detail: display.detail,
     nodeLimit: display.nodeLimit,
+    heartbeat: display.heartbeat,
  // the single-page layout's right-hand page. `rightOpen` says the page is shown (the
  // user clicked a main-flow unit, a round satellite, or hot injection); `rightKind` / `rightKey` say
  // WHAT it shows. A stale (kind, key) pair is harmless — the page finds no content and
@@ -124,6 +125,7 @@ function wfSanitizePrefs(input) {
   base.motion = display.motion;
   base.detail = display.detail;
   base.nodeLimit = display.nodeLimit;
+  base.heartbeat = display.heartbeat;
   return base;
 }
 
@@ -191,6 +193,7 @@ function wfApplyPrefsPatch(prev, patch) {
     motion: display.motion,
     detail: display.detail,
     nodeLimit: display.nodeLimit,
+    heartbeat: display.heartbeat,
  // the right page. `rightKey: null` means "keep whatever was open" — closing is
  // expressed with `rightOpen: false`, so clearing the key is never ambiguous.
     rightOpen: typeof next.rightOpen === "boolean" ? next.rightOpen : base.rightOpen,

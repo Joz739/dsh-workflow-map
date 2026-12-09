@@ -53,6 +53,11 @@ var WF_MOTIONS = ["full", "always", "static"];
 var WF_DETAIL_MODES = ["summary", "title"];
 /** 0 means "all" (no window), matching the 4th choice in the settings card. */
 var WF_NODE_LIMITS = [30, 60, 120, 0];
+/** Heartbeat interval choices, in minutes; 0 = off. A 1-minute floor is pointless because a long
+ * tool call cannot be interrupted mid-flight anyway, and >20 min leaves the bar stale; 5 is the default. */
+var WF_HEARTBEAT_MINUTES = [0, 3, 5, 10, 20];
+var WF_HEARTBEAT_DEFAULT = 5;
+var WF_HEARTBEAT_PATH = "/dsh-workflow/heartbeat";
 
 /**
  * Step-card geometry , also asserted by tools/selftest-panel.mjs and

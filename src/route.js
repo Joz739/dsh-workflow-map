@@ -46,6 +46,8 @@ export const STEER_ENDPOINT = "/steer";
 export const STEER_PATH = `${ROUTE_PREFIX}${STEER_ENDPOINT}`;
 export const UNSTEER_ENDPOINT = "/unsteer";
 export const UNSTEER_PATH = `${ROUTE_PREFIX}${UNSTEER_ENDPOINT}`;
+export const HEARTBEAT_ENDPOINT = "/heartbeat";
+export const HEARTBEAT_PATH = `${ROUTE_PREFIX}${HEARTBEAT_ENDPOINT}`;
 /** Version of the HTTP surface (body + status vocabulary). Bump when the contract changes. */
 export const ROUTE_VERSION = 1;
 
@@ -449,6 +451,65 @@ function handleUnsteerRequest(req, res, method, unsteer, note) {
   );
 }
 
+/**
+ * `POST /dsh-workflow/heartbeat` — set the reminder interval in minutes (0 = off).
+ *
+ * A thin transport: argument validation lives here, behaviour lives in the heartbeat source that
+ * ../lib/index.js wires in. Every outcome is JSON; nothing may throw into the host web server.
+ */
+function handleHeartbeatRequest(req, res, method, heartbeat, note) {
+  if (method !== "POST") {
+    sendJson(res, 405, { ok: false, error: `method ${method} is not allowed` }, { allow: ALLOW });
+    return;
+  }
+  if (typeof heartbeat !== "function") {
+    sendJson(res, 503, { ok: false, error: "workflow heartbeat source is unavailable" });
+    return;
+  }
+
+  readBody(
+    req,
+    function (raw) {
+      var payload;
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        sendJson(res, 400, { ok: false, error: "body must be JSON" });
+        return;
+      }
+      if (!isRecord(payload)) {
+        sendJson(res, 400, { ok: false, error: "body must be a JSON object" });
+        return;
+      }
+      if (!isFiniteNumber(payload.intervalMinutes) || payload.intervalMinutes < 0) {
+        sendJson(res, 400, { ok: false, error: "intervalMinutes must be a non-negative number" });
+        return;
+      }
+
+      var outcome;
+      try {
+        outcome = heartbeat(payload);
+      } catch (error) {
+        note(`route: heartbeat source threw: ${messageOf(error)}`);
+        sendJson(res, 500, { ok: false, error: messageOf(error) });
+        return;
+      }
+      if (!isRecord(outcome) || outcome.ok !== true) {
+        sendJson(res, failureStatus(outcome), { ok: false, error: failureText(outcome) });
+        return;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        intervalMinutes: isFiniteNumber(outcome.intervalMinutes) ? outcome.intervalMinutes : Math.round(payload.intervalMinutes),
+        enabled: outcome.enabled === true,
+      });
+    },
+    function (status, error) {
+      sendJson(res, status, { ok: false, error });
+    }
+  );
+}
+
 // handler
 // ---------------------------------------------------------------------------
 
@@ -474,6 +535,7 @@ export function createViewHandler(options) {
   const steer = typeof source.steer === "function" ? source.steer : null;
   const unsteer = typeof source.unsteer === "function" ? source.unsteer : null;
   const admit = typeof source.admit === "function" ? source.admit : null;
+  const heartbeat = typeof source.heartbeat === "function" ? source.heartbeat : null;
 
   return function handleViewRequest(req, res) {
     try {
@@ -532,12 +594,12 @@ export function createViewHandler(options) {
       }
 
       const endpoint = endpointOf(url.pathname);
-      if (endpoint !== STATE_ENDPOINT && endpoint !== STEER_ENDPOINT && endpoint !== UNSTEER_ENDPOINT) {
+      if (endpoint !== STATE_ENDPOINT && endpoint !== STEER_ENDPOINT && endpoint !== UNSTEER_ENDPOINT && endpoint !== HEARTBEAT_ENDPOINT) {
  // The prefix seat is ours; every sub-path under it is not.
         sendJson(
           res,
           404,
-          { ok: false, error: "not found", path: `${STATE_PATH} | ${STEER_PATH} | ${UNSTEER_PATH}` },
+          { ok: false, error: "not found", path: `${STATE_PATH} | ${STEER_PATH} | ${UNSTEER_PATH} | ${HEARTBEAT_PATH}` },
           { allow: ALLOW },
           method === "HEAD",
         );
@@ -552,6 +614,10 @@ export function createViewHandler(options) {
       }
       if (endpoint === UNSTEER_ENDPOINT) {
         handleUnsteerRequest(req, res, method, unsteer, note);
+        return;
+      }
+      if (endpoint === HEARTBEAT_ENDPOINT) {
+        handleHeartbeatRequest(req, res, method, heartbeat, note);
         return;
       }
       if (method !== "GET" && method !== "HEAD") {

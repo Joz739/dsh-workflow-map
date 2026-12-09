@@ -20,6 +20,7 @@ function wfDefaultSettings() {
     motion: "full",
     detail: "summary",
     nodeLimit: 60,
+    heartbeat: WF_HEARTBEAT_DEFAULT,
   };
 }
 
@@ -57,6 +58,14 @@ function wfSanitizeSettings(input, fallback) {
     motion: wfAllowed(input && input.motion, WF_MOTIONS, wfAllowed(base.motion, WF_MOTIONS, defaults.motion)),
     detail: wfAllowed(input && input.detail, WF_DETAIL_MODES, wfAllowed(base.detail, WF_DETAIL_MODES, defaults.detail)),
     nodeLimit: wfSanitizeNodeLimit(input && input.nodeLimit, wfSanitizeNodeLimit(base.nodeLimit, defaults.nodeLimit)),
+    heartbeat: (function () {
+      var allowed = WF_HEARTBEAT_MINUTES;
+      var fallbackValue = wfFinite(base.heartbeat) !== null ? Math.round(base.heartbeat) : WF_HEARTBEAT_DEFAULT;
+      if (allowed.indexOf(fallbackValue) < 0) fallbackValue = WF_HEARTBEAT_DEFAULT;
+      var candidate = input && wfFinite(input.heartbeat) !== null ? Math.round(input.heartbeat) : null;
+      if (candidate === null) return fallbackValue;
+      return allowed.indexOf(candidate) < 0 ? fallbackValue : candidate;
+    })(),
   };
 }
 
@@ -71,12 +80,16 @@ function wfSettingOptionKey(setting, value) {
   if (setting === "motion") return "panel.settings.motion." + value;
   if (setting === "detail") return "panel.settings.detail." + value;
   if (setting === "nodeLimit") return value === 0 ? "panel.settings.limit.all" : null;
+  if (setting === "heartbeat") return value === 0 ? "panel.settings.heartbeat.off" : null;
   return null;
 }
 
 function wfSettingOptionLabel(setting, value, say) {
   var key = wfSettingOptionKey(setting, value);
   if (key !== null) return say(key);
+  if (setting === "heartbeat") {
+    return value === 0 ? say("panel.settings.heartbeat.off") : String(value) + say("panel.settings.heartbeat.minute");
+  }
   return String(value);
 }
 
@@ -177,6 +190,7 @@ function wfRenderSettings(h, prefs, say, actions, extras) {
     wfRenderSettingSegment(h, "motion", "panel.settings.motion", WF_MOTIONS, settings.motion, say, fire),
     wfRenderSettingSegment(h, "detail", "panel.settings.detail", WF_DETAIL_MODES, settings.detail, say, fire),
     wfRenderSettingSegment(h, "nodeLimit", "panel.settings.limit", WF_NODE_LIMITS, settings.nodeLimit, say, fire),
+    wfRenderSettingSegment(h, "heartbeat", "panel.settings.heartbeat", WF_HEARTBEAT_MINUTES, settings.heartbeat, say, fire),
     h(
       "div",
       { className: "wf-set-actions", key: "actions" },

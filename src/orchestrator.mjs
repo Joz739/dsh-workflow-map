@@ -70,7 +70,7 @@ const isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(v
 
 /**
  * A path is NOT passed through `text`: that helper flattens whitespace, which would silently
- * rewrite a legitimate `C:\Users\A B\…`. Paths are only length-bounded.
+ * rewrite a legitimate `C:\A B\…`. Paths are only length-bounded.
  */
 function pathText(value) {
   if (typeof value !== "string") return "";

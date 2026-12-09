@@ -2,6 +2,26 @@
 
 `dsh-workflow-map` 的所有重要变更记录在此。
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循 [SemVer](https://semver.org/)。
+## [1.2.0] - 2026-12-09
+
+> 模型闹钟：每 N 分钟提醒正在执行的会话刷新待办与进度，间隔可在设置卡里调整。
+
+### Added
+
+- **进度心跳（宿主侧）**：新增 `src/heartbeat.mjs`。每 `interval` 对 `agent.status === "running"`
+  的根会话用 `agent.steer(...)` 投递插件来源提醒（下一个 step 边界接管，不取消当前轮），要求
+  刷新待办表并 `report_step_progress`；空闲会话跳过，子会话默认跳过，同一提醒未消费时不重复
+  投递，单个 agent 抛错不影响其余。
+- **设置卡新增「心跳间隔」**：关闭 / 3 / 5（默认）/ 10 / 20 分钟；改动即时 POST 到宿主并持久化到
+  `~/.dsh/workflow-map/heartbeat.json`，重启后保留。
+- **新端点** `POST /dsh-workflow/heartbeat`；`selfCheck` 现登记四个 HTTP 端点。
+- 新增 `tools/selftest-heartbeat.mjs`（35 断言）并接入 `npm test`。
+
+### Notes
+
+- 单次超长工具调用进行中无法插入（step 边界才被接管）；这是 Agent 循环的结构限制。
+- 提醒文案显式要求模型**不要改变已规划好的路线、不要调整既定计划或思路**，只更新待办与进度，避免打断模型原有规划。
+
 ## [1.1.1] - 2026-11-15
 
 > 宿主侧声明抬高 + 计划读取与节点上限的收尾修正。

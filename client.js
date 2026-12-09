@@ -83,6 +83,11 @@ window.__ModuleLoader__.load({
     var WF_DETAIL_MODES = ["summary", "title"];
     /** 0 means "all" (no window), matching the 4th choice in the settings card. */
     var WF_NODE_LIMITS = [30, 60, 120, 0];
+    /** Heartbeat interval choices, in minutes; 0 = off. A 1-minute floor is pointless because a long
+     * tool call cannot be interrupted mid-flight anyway, and >20 min leaves the bar stale; 5 is the default. */
+    var WF_HEARTBEAT_MINUTES = [0, 3, 5, 10, 20];
+    var WF_HEARTBEAT_DEFAULT = 5;
+    var WF_HEARTBEAT_PATH = "/dsh-workflow/heartbeat";
 
     /**
      * Step-card geometry , also asserted by tools/selftest-panel.mjs and
@@ -1366,6 +1371,7 @@ window.__ModuleLoader__.load({
         motion: display.motion,
         detail: display.detail,
         nodeLimit: display.nodeLimit,
+        heartbeat: display.heartbeat,
      // the single-page layout's right-hand page. `rightOpen` says the page is shown (the
      // user clicked a main-flow unit, a round satellite, or hot injection); `rightKind` / `rightKey` say
      // WHAT it shows. A stale (kind, key) pair is harmless — the page finds no content and
@@ -1402,6 +1408,7 @@ window.__ModuleLoader__.load({
       base.motion = display.motion;
       base.detail = display.detail;
       base.nodeLimit = display.nodeLimit;
+      base.heartbeat = display.heartbeat;
       return base;
     }
 
@@ -1469,6 +1476,7 @@ window.__ModuleLoader__.load({
         motion: display.motion,
         detail: display.detail,
         nodeLimit: display.nodeLimit,
+        heartbeat: display.heartbeat,
      // the right page. `rightKey: null` means "keep whatever was open" — closing is
      // expressed with `rightOpen: false`, so clearing the key is never ambiguous.
         rightOpen: typeof next.rightOpen === "boolean" ? next.rightOpen : base.rightOpen,
@@ -2463,6 +2471,7 @@ window.__ModuleLoader__.load({
         motion: "full",
         detail: "summary",
         nodeLimit: 60,
+        heartbeat: WF_HEARTBEAT_DEFAULT,
       };
     }
 
@@ -2500,6 +2509,14 @@ window.__ModuleLoader__.load({
         motion: wfAllowed(input && input.motion, WF_MOTIONS, wfAllowed(base.motion, WF_MOTIONS, defaults.motion)),
         detail: wfAllowed(input && input.detail, WF_DETAIL_MODES, wfAllowed(base.detail, WF_DETAIL_MODES, defaults.detail)),
         nodeLimit: wfSanitizeNodeLimit(input && input.nodeLimit, wfSanitizeNodeLimit(base.nodeLimit, defaults.nodeLimit)),
+        heartbeat: (function () {
+          var allowed = WF_HEARTBEAT_MINUTES;
+          var fallbackValue = wfFinite(base.heartbeat) !== null ? Math.round(base.heartbeat) : WF_HEARTBEAT_DEFAULT;
+          if (allowed.indexOf(fallbackValue) < 0) fallbackValue = WF_HEARTBEAT_DEFAULT;
+          var candidate = input && wfFinite(input.heartbeat) !== null ? Math.round(input.heartbeat) : null;
+          if (candidate === null) return fallbackValue;
+          return allowed.indexOf(candidate) < 0 ? fallbackValue : candidate;
+        })(),
       };
     }
 
@@ -2514,12 +2531,16 @@ window.__ModuleLoader__.load({
       if (setting === "motion") return "panel.settings.motion." + value;
       if (setting === "detail") return "panel.settings.detail." + value;
       if (setting === "nodeLimit") return value === 0 ? "panel.settings.limit.all" : null;
+      if (setting === "heartbeat") return value === 0 ? "panel.settings.heartbeat.off" : null;
       return null;
     }
 
     function wfSettingOptionLabel(setting, value, say) {
       var key = wfSettingOptionKey(setting, value);
       if (key !== null) return say(key);
+      if (setting === "heartbeat") {
+        return value === 0 ? say("panel.settings.heartbeat.off") : String(value) + say("panel.settings.heartbeat.minute");
+      }
       return String(value);
     }
 
@@ -2620,6 +2641,7 @@ window.__ModuleLoader__.load({
         wfRenderSettingSegment(h, "motion", "panel.settings.motion", WF_MOTIONS, settings.motion, say, fire),
         wfRenderSettingSegment(h, "detail", "panel.settings.detail", WF_DETAIL_MODES, settings.detail, say, fire),
         wfRenderSettingSegment(h, "nodeLimit", "panel.settings.limit", WF_NODE_LIMITS, settings.nodeLimit, say, fire),
+        wfRenderSettingSegment(h, "heartbeat", "panel.settings.heartbeat", WF_HEARTBEAT_MINUTES, settings.heartbeat, say, fire),
         h(
           "div",
           { className: "wf-set-actions", key: "actions" },
@@ -8356,6 +8378,9 @@ window.__ModuleLoader__.load({
       "panel.settings.detail.title": "只看标题",
       "panel.settings.limit": "节点上限",
       "panel.settings.limit.all": "全部",
+      "panel.settings.heartbeat": "心跳间隔",
+      "panel.settings.heartbeat.off": "关闭",
+      "panel.settings.heartbeat.minute": " 分钟",
       "panel.settings.export": "工作流快照",
       "panel.settings.export.markdown": "复制 Markdown",
       "panel.settings.export.json": "复制 JSON",
@@ -8622,6 +8647,9 @@ window.__ModuleLoader__.load({
       "panel.settings.detail.title": "Title only",
       "panel.settings.limit": "Node limit",
       "panel.settings.limit.all": "All",
+      "panel.settings.heartbeat": "Heartbeat interval",
+      "panel.settings.heartbeat.off": "Off",
+      "panel.settings.heartbeat.minute": " min",
       "panel.settings.export": "Workflow snapshot",
       "panel.settings.export.markdown": "Copy Markdown",
       "panel.settings.export.json": "Copy JSON",
@@ -9461,6 +9489,21 @@ window.__ModuleLoader__.load({
           var patch = {};
           patch[setting] = value;
           updatePrefs(patch);
+          if (setting === "heartbeat") {
+            try {
+              if (typeof window !== "undefined" && window && typeof window.fetch === "function") {
+                window
+                  .fetch(WF_HEARTBEAT_PATH, {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ intervalMinutes: value }),
+                  })
+                  .catch(function () {});
+              }
+            } catch (error) {
+              // The host keeps its last interval; the panel already stored the choice locally.
+            }
+          }
         },
         onExportCopy: function (kind, element) {
           if (!model) return;
@@ -10272,6 +10315,8 @@ window.__ModuleLoader__.load({
           motions: WF_MOTIONS,
           detailModes: WF_DETAIL_MODES,
           nodeLimits: WF_NODE_LIMITS,
+          heartbeatMinutes: WF_HEARTBEAT_MINUTES,
+          heartbeatDefault: WF_HEARTBEAT_DEFAULT,
           snapshotSchema: WF_SNAPSHOT_SCHEMA,
      // the single page's distances, the right page's kinds and its slot budget, so the
      // self-test asserts the SAME numbers the stylesheet is built from.

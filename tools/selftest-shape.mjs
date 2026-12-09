@@ -99,7 +99,7 @@ check('host.projectionKey', /export const PROJECTION_KEY = "workflowView";/.test
 const hostImportSpecs = [...hostImpl.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
 check(
   'host.imports.ownModulesOnly',
-  JSON.stringify(hostImportSpecs) === JSON.stringify(['../src/fold.mjs', '../src/orchestrator.mjs', '../src/progress-tool.mjs', '../src/route.js', 'node:crypto']),
+  JSON.stringify(hostImportSpecs) === JSON.stringify(['../src/fold.mjs', '../src/orchestrator.mjs', '../src/progress-tool.mjs', '../src/route.js', '../src/heartbeat.mjs', 'node:crypto']),
   JSON.stringify(hostImportSpecs)
 );
 check('host.no.clock', !/Date\.now\(/.test(hostImpl), 'no wall-clock read on this path');
@@ -134,7 +134,7 @@ check('route.prefixSeat', /kind: "prefix"/.test(routeSrc), 'registered as a pref
 check('route.ifNoneMatch', routeSrc.includes('if-none-match'), 'If-None-Match / 304');
 check('route.noStore', routeSrc.includes('no-store'), 'cache-control: no-store');
 check('route.composeView', /export function composeView\(/.test(routeSrc), 'composeView is exported');
-check('host.route.attached', /attachViewRoute\(ctx, registry, capabilities\)/.test(hostImpl), 'apply() attaches the route');
+check('host.route.attached', /attachViewRoute\(ctx, registry, capabilities(?:, heartbeatCtl)?\)/.test(hostImpl), 'apply() attaches the route');
 check('host.route.snapshot', /registry\.snapshot\(session, \[PROJECTION_KEY\]\)/.test(hostImpl), 'the route reads the projection snapshot');
 // --- the steer channel ---------------------------------
 check('route.steerEndpoint', routeSrc.includes('export const STEER_ENDPOINT = "/steer"'), 'steer endpoint');
@@ -157,7 +157,7 @@ check('host.noCancel', !/agent\.cancel\(/.test(hostImpl), 'the steer channel nev
 check('route.unsteerEndpoint', routeSrc.includes('export const UNSTEER_ENDPOINT = "/unsteer"'), 'unsteer endpoint');
 check('route.unsteerPath', routeSrc.includes('export const UNSTEER_PATH ='), 'unsteer path as data');
 check('route.unsteerDispatch', /handleUnsteerRequest\(req, res, method, unsteer, note\)/.test(routeSrc), 'the unsteer branch is dispatched');
-check('route.unsteerThreePaths404', routeSrc.includes('${STATE_PATH} | ${STEER_PATH} | ${UNSTEER_PATH}'), 'the 404 names all three endpoints');
+check('route.unsteerThreePaths404', routeSrc.includes('${STATE_PATH} | ${STEER_PATH} | ${UNSTEER_PATH} | ${HEARTBEAT_PATH}'), 'the 404 names all four endpoints');
 check('host.steer.reportsId', /return \{ ok: true, messageId: message\.id \};/.test(hostImpl), 'steer reports the id it wrote');
 check('host.unsteer.source', /export function makeUnsteerSource\(ctx\)/.test(hostImpl), 'makeUnsteerSource is exported for the self-test');
 check('host.unsteer.usesAgents', /serviceOf\(ctx, "agents"\)/.test(hostImpl), 'unsteer resolves ctx.agents');
@@ -167,7 +167,7 @@ check('host.unsteer.claimed409', hostImpl.includes('该注入已被会话接下�
 check('host.unsteer.notRunning409', hostImpl.includes('会话未在运行，热注入不可用'), 'the same live-session rule as /steer');
 check('host.route.unsteerWired', /unsteer: makeUnsteerSource\(ctx\)/.test(hostImpl), 'the route seat is given the unsteer source');
 check('host.selfCheck.unsteerRoute', /unsteerRoute: UNSTEER_PATH/.test(hostImpl), 'selfCheck exposes the third path as data');
-check('host.selfCheck.threeRoutes', (hostImpl.match(/httpRoute:\$\{/g) || []).length === 3, 'all three endpoints are declared in selfCheck.registrations');
+check('host.selfCheck.threeRoutes', (hostImpl.match(/httpRoute:\$\{/g) || []).length === 4, 'all four endpoints are declared in selfCheck.registrations');
 // --- client half ----------------------------------------------------------
 const WF_POLL_MS = /var WF_POLL_VISIBLE = 800;/;
 const WF_POLL_HIDDEN_MS = /var WF_POLL_HIDDEN = 3000;/;
