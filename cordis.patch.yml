@@ -1,14 +1,12 @@
-# dsh-workflow-map — bundle 挂载声明
+# dsh-workflow-map 的 bundle 挂载声明：把宿主半插进 profile 的插件行。
 #
-# 作用：把这个包的宿主半插入 DSH 的插件行。
-# 浏览器半不在这里声明：package.json 的 `dsh.client`（platform: web）指向本包的
-# ./client，因此这里没有 client 行。
-#
+# 浏览器半不在这里声明，由 package.json 的 dsh.client（platform: web）指向 ./client。
 # id 在整个 profile 的 patch 层里必须唯一。
+#
+# 进度心跳默认开启、间隔 5 分钟，取值来自面板设置卡并持久化到
+# ~/.dsh/workflow-map/heartbeat.json。组合层若要在配置层固定或关闭，可给本行补一个
+# config 段并把 heartbeat.enabled 设为 false；设置卡的选择仍会覆盖它，因此默认不写。
 
 - insert:
     - id: workflow-map
       name: 'dsh-workflow-map'
-# 模型闹钟（进度心跳）默认开启、5 分钟一次；间隔也可在面板设置卡里调整并持久化到
-# ~/.dsh/workflow-map/heartbeat.json。组合层若要固定或关闭，可在本行下补一个 config 段并把
-# heartbeat.enabled 设为 false（设置卡的选择仍会覆盖它）。默认保持不写，让设置卡成为单一来源。

@@ -2,6 +2,37 @@
 
 `dsh-workflow-map` 的所有重要变更记录在此。
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循 [SemVer](https://semver.org/)。
+
+## [1.3.0] - 2026-12-13
+
+> 支持 DSH 0.3.0-rc.1：插件此前因宿主版本声明不覆盖 0.3.x 被整包跳过，界面上的侧栏入口与会话标签一起消失。
+
+### Fixed
+
+- **`engines.dsh` 与两个可选 peer 的区间补上 `0.3.x`**：由两段并集
+  `>=0.2.1-rc.1 <0.3.0-0 || >=0.2.2-rc.3 <0.3.0-0` 改为三段并集
+  `>=0.2.1-rc.1 <0.3.0-0 || >=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`。
+  `0.3.0` 起 DSH 在组合 profile 时按 `engines.dsh` 校验 bundle，不满足即整包跳过
+  （`skipping profile bundle`，只写日志），宿主半与浏览器半都不会加载；这是两个入口同时消失的原因。
+  第二段同时把下界从 `>=0.2.2-rc.3` 放回 `>=0.2.2-rc.1`，让 npm / pnpm 的默认 engines
+  判据也能接受 `0.2.2-rc.1` / `rc.2`。
+
+### Verified
+
+- `0.3.0-rc.1` 上启动 headless web profile：`--dump-config` 不再出现 `skipping profile bundle`，
+  浏览器半出现在启动清单（`plugins/??dsh-workflow-map/client.js`），侧栏入口渲染为「工作流地图」
+  并可打开主视图面板（`main` 插槽的 `data-plugin` 为本包）。
+
+### Changed
+
+- README 重写并精简：去掉按版本罗列的核验记录与历史缺陷清单，改为功能、兼容性、安装、数据边界四段；
+  英文版同步。
+- `docs/host-compatibility.md` 重写：只保留区间写法、两套判据（DSH 带 `includePrerelease`、
+  npm/pnpm 默认不带）、0.3.0 启动期门禁的行为与升级新 minor 时的做法。
+- `cordis.patch.yml` 注释精简。
+- 移除开发期产物 `evidence/`、`screenshots.json`、`docs/OPEN-SOURCE-GUIDE.md`，npm 包清单同步收窄。
+- CI 去掉仓库所有者私有的提交署名检查，只保留语法检查、构建一致性、自测与打包清单。
+
 ## [1.2.0] - 2026-12-09
 
 > 模型闹钟：每 N 分钟提醒正在执行的会话刷新待办与进度，间隔可在设置卡里调整。
@@ -30,7 +61,7 @@
 
 - **宿主声明把 `0.2.2` 底线抬到 `rc.3`**：`engines.dsh` 与两个可选 `peerDependencies`
   的第二段由 `>=0.2.2-rc.1` 改为 `>=0.2.2-rc.3`，第一段 `>=0.2.1-rc.1 <0.3.0-0`
-  原样保留，`0.2.1` 全系列不受影响。本机当前内核为 `0.2.2-rc.3`。
+  原样保留，`0.2.1` 全系列不受影响。
 - README 补上「已知取舍」与「未做（及原因）」两节：写明宿主晚注册 `tools` 时进度工具不会
   补注册（自测覆盖不到），节点上限只报页级总数；以及侧边栏 `aria-label`、服务端错误文本
   仍是硬编码中文。
