@@ -356,8 +356,11 @@ const emptyView = T.renderPanel(T.buildModel({ steps: [] }, defaults), defaults,
 check('render.emptyView.shell', byData(emptyView, 'panel').length === 1, 'empty view renders the shell');
 check('render.emptyView.sameText', textOf(emptyView) === textOf(noModel), 'empty view and null model agree');
 
-const loadingShell = T.renderPanel(null, defaults, say, actions, { ...ui, sessionId: 'session-1' });
+const loadingShell = T.renderPanel(null, defaults, say, actions, { ...ui, sessionId: 'session-1', status: 'loading' });
 check('render.emptyModel.loadingText', textOf(loadingShell).includes('正在读取会话'), textOf(loadingShell).slice(0, 60));
+
+const liveShell = T.renderPanel(null, defaults, say, actions, { ...ui, sessionId: 'session-1', status: 'live' });
+check('render.emptyModel.noStepsText', textOf(liveShell).includes('还没有记录到步骤'), textOf(liveShell).slice(0, 60));
 
 const failedShell = T.renderPanel(null, defaults, say, actions, { ...ui, sessionId: 'session-1', status: 'error', error: 'HTTP 500' });
 check('render.emptyModel.errorText', textOf(failedShell).includes('HTTP 500') && textOf(failedShell).includes('读取失败'), textOf(failedShell).slice(0, 80));

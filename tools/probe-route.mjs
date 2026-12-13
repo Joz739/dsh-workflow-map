@@ -406,16 +406,17 @@ check(
 );
 host.verdict = undefined;
 
-// FAIL CLOSED: a host with no connection service cannot be asked, so the route refuses rather
-// than serving an unauthenticated injection channel.
+// 0.3.x admits at the web server (route auth defaults to required) and never
+// exposes `requestRejection`; the plugin must serve the handler there instead of
+// failing its own obsolete second check.
 const sealed = fakeHost();
 delete sealed.connection;
 apply(sealed);
 const sealedRead = exchange(sealed.routeLog[0].handler, { url: `${STATE_PATH}?sessionId=session-live` });
-equal("(4) a host without connection admission answers 503", sealedRead.status, 503);
+equal("(4) a host without the legacy admission check serves the route", sealedRead.status, 200);
 check(
-  "(4) and says why",
-  JSON.parse(sealedRead.body).error.includes("admission"),
+  "(4) and returns the view",
+  sealedRead.body.includes("自检任务"),
   sealedRead.body.slice(0, 120),
 );
 for (const dispose of sealed.effects) dispose();

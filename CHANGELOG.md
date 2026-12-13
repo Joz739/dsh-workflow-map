@@ -3,6 +3,24 @@
 `dsh-workflow-map` 的所有重要变更记录在此。
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循 [SemVer](https://semver.org/)。
 
+## [1.3.3] - 2026-12-13
+
+> 修复 0.3.0 下每个请求都返回「HTTP 503 · connection admission is unavailable on this host」。
+
+### Fixed
+
+- **不再重复做宿主已经做过的准入检查。** 0.2.x 的 web server 没有路由级认证，插件自带的
+  `connection.requestRejection()` 是那一代唯一的口子；0.3.0 起路由默认 `auth: required`，
+  宿主在进入 handler 前就完成来源与凭据校验，并把准入的 Peer 作为第三个参数交给 handler。
+  该版本已没有 `requestRejection`，插件却仍强制要求它，于是每个页面请求都在自己的
+  handler 开头被判定为 503。现在：有 `requestRejection`（0.2.x）才调用；没有则让位给
+  宿主的路由认证，不再二次拦截。
+
+### Tests
+
+- `selftest-host` 的准入用例改为覆盖两种宿主形态：0.2.x 的 `requestRejection` 透传 401，
+  0.3.x 无该接口时插件不拦截。
+
 ## [1.3.2] - 2026-12-13
 
 > 修复面板「读取失败：HTTP 503」：宿主没有为插件注册之后才打开的旧会话建立投影单元格，视图接口因此拿不到 `workflowView`。

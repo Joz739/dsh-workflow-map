@@ -30,6 +30,7 @@ var DICT_ZH = {
   "panel.title": "工作流地图",
   "panel.task.fallback": "当前会话",
   "panel.empty.noSession": "当前没有活动的会话：打开一个会话后，这里显示它的分步工作流。",
+  "panel.empty.noSteps": "这个会话还没有可显示的工作流：还没有记录到步骤。",
   "panel.empty.loading": "正在读取会话…",
   "panel.empty.error": "读取失败：{reason}",
   "panel.empty.reason": "宿主没有返回原因",
@@ -267,6 +268,7 @@ var DICT_EN = {
   "panel.title": "Workflow map",
   "panel.task.fallback": "Current session",
   "panel.empty.noSession": "No active session: open a conversation and its step-by-step workflow appears here.",
+  "panel.empty.noSteps": "No workflow to show yet: this session has no recorded steps.",
   "panel.empty.loading": "Reading the session…",
   "panel.empty.error": "Read failed: {reason}",
   "panel.empty.reason": "the host returned no reason",
@@ -1409,10 +1411,12 @@ function wfRenderEmpty(prefs, say, ui) {
   if (status === "error") {
     var reason = typeof ui.error === "string" && ui.error !== "" ? ui.error : say("panel.empty.reason");
     text = say("panel.empty.error", { reason: reason });
-  } else if (typeof ui.sessionId === "string" && ui.sessionId !== "") {
-    text = say("panel.empty.loading");
-  } else {
+  } else if (!(typeof ui.sessionId === "string" && ui.sessionId !== "")) {
     text = say("panel.empty.noSession");
+  } else if (status === "live") {
+    text = say("panel.empty.noSteps");
+  } else {
+    text = say("panel.empty.loading");
   }
   return h(
     "div",

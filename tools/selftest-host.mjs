@@ -28,7 +28,7 @@
 //
 // Exit code 0 = every assertion passed.
 
-import { apply, inject, makeViewSource, name, packageName, PROJECTION_KEY, routeInfo, selfCheck } from "../lib/index.js";
+import { apply, inject, makeAdmissionSource, makeViewSource, name, packageName, PROJECTION_KEY, routeInfo, selfCheck } from "../lib/index.js";
 import { SCHEMA_VERSION, STATE_VERSION, buildView, createInitialState, foldEvent } from "../src/fold.mjs";
 
 let passed = 0;
@@ -409,6 +409,27 @@ check(
 );
 const unknownSession = replaySource("session-nope");
 check("(10) unknown sessions still answer 404", unknownSession.ok === false && unknownSession.status === 404, JSON.stringify(unknownSession));
+// ---------------------------------------------------------------------------
+// (11) connection admission across host releases
+// ---------------------------------------------------------------------------
+
+const admitWith = (connection) => makeAdmissionSource({ get: (service) => (service === "connection" ? connection : null) });
+const request = { headers: { host: "127.0.0.1:1234" } };
+
+// 0.3.x admits at the web server (route auth defaults to required) and hands the
+// admitted Peer to the handler; a second plugin-side fence can only fail there.
+const modern = admitWith({ admit: () => ({ peer: { id: "p" } }) });
+check("(11) 0.3.x host: the plugin leaves admission to the server", modern(request) === undefined, JSON.stringify(modern(request)));
+const modernNeither = admitWith({ admit: () => ({ rejection: 401 }) });
+check("(11) 0.3.x host: a second fence is never consulted", modernNeither(request) === undefined, JSON.stringify(modernNeither(request)));
+
+const legacy = admitWith({ requestRejection: () => undefined });
+check("(11) 0.2.x requestRejection(): admitted", legacy(request) === undefined, JSON.stringify(legacy(request)));
+const legacyDenied = admitWith({ requestRejection: () => 401 });
+check("(11) 0.2.x requestRejection(): rejection is passed through", legacyDenied(request)?.status === 401, JSON.stringify(legacyDenied(request)));
+
+const noConnection = makeAdmissionSource({ get: () => null });
+check("(11) no connection service: the route relies on the server", noConnection(request) === undefined, JSON.stringify(noConnection(request)));
 // ---------------------------------------------------------------------------
 // report
 // ---------------------------------------------------------------------------
