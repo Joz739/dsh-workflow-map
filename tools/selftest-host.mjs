@@ -28,7 +28,7 @@
 //
 // Exit code 0 = every assertion passed.
 
-import { apply, inject, name, packageName, PROJECTION_KEY, routeInfo, selfCheck } from "../lib/index.js";
+import { apply, inject, makeViewSource, name, packageName, PROJECTION_KEY, routeInfo, selfCheck } from "../lib/index.js";
 import { SCHEMA_VERSION, STATE_VERSION, buildView, createInitialState, foldEvent } from "../src/fold.mjs";
 
 let passed = 0;
@@ -384,6 +384,31 @@ apply(ctxWithTools);
 equal("(9) the lazy injection asks for the tools service", injected, [["tools"]]);
 equal("(9) the tool is registered through the lazy injection", registeredTools.length, 1);
 equal("(9) the registered tool is the progress tool", registeredTools[0]?.name, "report_step_progress");
+// ---------------------------------------------------------------------------
+// (10) a session whose projection cell the host never built: fold its own log
+// ---------------------------------------------------------------------------
+
+const emptyRegistry = { snapshot: () => ({ values: {}, asOfSeq: 0 }) };
+const replaySession = {
+  id: "session-replay",
+  seq: 0,
+  header: { id: "session-replay", cwd: process.cwd() },
+  snapshotEvents: () => [],
+};
+const replaySessions = { get: (id) => (id === "session-replay" ? replaySession : undefined) };
+const replaySource = makeViewSource(
+  { get: (service) => (service === "sessions" ? replaySessions : null) },
+  emptyRegistry,
+  () => ({})
+);
+const replayed = replaySource("session-replay");
+check(
+  "(10) missing projection falls back to the session log",
+  replayed.ok === true && Array.isArray(replayed.view?.steps) && replayed.view.steps.length === 0,
+  JSON.stringify(replayed).slice(0, 160)
+);
+const unknownSession = replaySource("session-nope");
+check("(10) unknown sessions still answer 404", unknownSession.ok === false && unknownSession.status === 404, JSON.stringify(unknownSession));
 // ---------------------------------------------------------------------------
 // report
 // ---------------------------------------------------------------------------

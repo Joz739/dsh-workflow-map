@@ -3,6 +3,26 @@
 `dsh-workflow-map` 的所有重要变更记录在此。
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循 [SemVer](https://semver.org/)。
 
+## [1.3.2] - 2026-12-13
+
+> 修复面板「读取失败：HTTP 503」：宿主没有为插件注册之后才打开的旧会话建立投影单元格，视图接口因此拿不到 `workflowView`。
+
+### Fixed
+
+- **视图接口不再依赖宿主是否已为某个会话建立投影单元格。** `sessionProjections.snapshot()`
+  只返回「已注册且有单元格」的键；DSH 0.3.0 的单元格按事件推进或在读取面构建，重启后
+  打开的旧会话可能两者都没发生，接口就退回 503。现在 `makeViewSource` 在取不到值时用
+  同一个 `foldEvent` 直接重放该会话自己的日志（`snapshotEvents()`/`readEvents()`），
+  按 `seq` 缓存，未变化时不再重折。投影可用时仍走投影。
+- **错误响应带上宿主原因。** 客户端此前只显示状态码（`HTTP 503`），现在把响应的
+  `error` 字段一并显示（例如 `HTTP 503 · workflowView is not registered`），
+  面板的三种空态都能说明卡在哪一环。
+
+### Tests
+
+- `selftest-host` 新增两项：投影缺失时回退重放返回 `ok:true`，未知会话仍为 404。
+- `selftest-panel` 的 `poll.404` 断言改为覆盖「状态码 + 宿主原因」，并补充无原因时的旧格式。
+
 ## [1.3.1] - 2026-12-13
 
 > 修复 0.3.0 下面板打开后空白：主内容区座位在该版本不再绑定会话，面板既找不到会话也没有空态，渲染结果为空。

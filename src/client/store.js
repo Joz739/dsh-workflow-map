@@ -260,12 +260,21 @@ function wfPollOnce(fetchImpl, url, etag, signal) {
       }
       if (!response || response.ok !== true) {
         var status = response && wfFinite(response.status) !== null ? response.status : 0;
-        return {
-          status: status,
-          etag: nextTag,
-          payload: null,
-          error: status === 0 ? "network error" : "HTTP " + status,
-        };
+        var headline = status === 0 ? "network error" : "HTTP " + status;
+ // The host puts the reason in the body ("workflowView is not registered"), and a
+ // bare status code tells the reader nothing about which half failed.
+        var readBody = response && typeof response.json === "function"
+          ? response.json().then(function (body) { return body; }, function () { return null; })
+          : Promise.resolve(null);
+        return readBody.then(function (body) {
+          var detail = body && typeof body === "object" && typeof body.error === "string" ? body.error : "";
+          return {
+            status: status,
+            etag: nextTag,
+            payload: null,
+            error: detail === "" ? headline : headline + " · " + detail,
+          };
+        });
       }
       return response.json().then(function (payload) {
         if (!payload || payload.ok !== true) {

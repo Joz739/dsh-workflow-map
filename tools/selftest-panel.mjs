@@ -218,7 +218,11 @@ check('poll.ifNoneMatchSent', calls.at(-1).init.headers['If-None-Match'] === '"a
 check('poll.304KeepsEtag', second.status === 304 && second.payload === null && second.etag === '"abc"', JSON.stringify(second));
 
 const notFound = await T.pollOnce(fakeFetch(404, { ok: false, error: 'unknown session' }), '/x', '', null);
-check('poll.404', notFound.status === 404 && notFound.error === 'HTTP 404' && notFound.payload === null, JSON.stringify(notFound));
+// The status stays the headline, the host's reason rides along: a bare code cannot
+// say which half failed, and the panel shows this string verbatim.
+check('poll.404', notFound.status === 404 && notFound.error === 'HTTP 404 · unknown session' && notFound.payload === null, JSON.stringify(notFound));
+const noReason = await T.pollOnce(fakeFetch(404, { ok: false }), '/x', '', null);
+check('poll.404.noReason', noReason.error === 'HTTP 404', noReason.error);
 
 const badBody = await T.pollOnce(fakeFetch(200, { ok: false }), '/x', '', null);
 check('poll.badPayload', badBody.payload === null && badBody.error === 'bad payload', JSON.stringify(badBody));
