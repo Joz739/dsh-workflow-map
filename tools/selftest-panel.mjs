@@ -341,8 +341,22 @@ const actions = {
 
 const ui = { settingsOpen: false, status: 'live', error: '', rev: 42, endpoint: '/dsh-workflow/state?sessionId=session-1', nodeTotal: 985 };
 
-check('render.nullModel', T.renderPanel(null, defaults, say, actions, ui) === null, 'no model → null');
-check('render.emptyView', T.renderPanel(T.buildModel({ steps: [] }, defaults), defaults, say, actions, ui) === null, 'empty view → null');
+// A seat with nothing to draw still renders its shell, and says which nothing it is:
+// never a blank page. `ui` above carries no sessionId, so this is the no-session case.
+const noModel = T.renderPanel(null, defaults, say, actions, ui);
+check('render.nullModel.shell', byData(noModel, 'root').length === 1 && byData(noModel, 'panel').length === 1, 'empty state renders the shell');
+check('render.nullModel.noSessionText', textOf(noModel).includes('没有活动的会话'), textOf(noModel).slice(0, 60));
+check('render.nullModel.noCapsule', byData(noModel, 'capsule').length === 0, 'no capsule without a model');
+
+const emptyView = T.renderPanel(T.buildModel({ steps: [] }, defaults), defaults, say, actions, ui);
+check('render.emptyView.shell', byData(emptyView, 'panel').length === 1, 'empty view renders the shell');
+check('render.emptyView.sameText', textOf(emptyView) === textOf(noModel), 'empty view and null model agree');
+
+const loadingShell = T.renderPanel(null, defaults, say, actions, { ...ui, sessionId: 'session-1' });
+check('render.emptyModel.loadingText', textOf(loadingShell).includes('正在读取会话'), textOf(loadingShell).slice(0, 60));
+
+const failedShell = T.renderPanel(null, defaults, say, actions, { ...ui, sessionId: 'session-1', status: 'error', error: 'HTTP 500' });
+check('render.emptyModel.errorText', textOf(failedShell).includes('HTTP 500') && textOf(failedShell).includes('读取失败'), textOf(failedShell).slice(0, 80));
 
 const collapsed = T.renderPanel(model, { ...defaults, collapsed: true }, say, actions, ui);
 const capsule = byData(collapsed, 'capsule');

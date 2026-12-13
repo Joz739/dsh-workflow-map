@@ -313,27 +313,56 @@ function wfSessionIdFromSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== "object") return null;
   var current = snapshot.current;
   if (typeof current === "string" && current !== "") return current;
+ // Hosts that keep the selection outside `current` name it differently; take either.
+  var active = snapshot.activeId;
+  if (typeof active === "string" && active !== "") return active;
   var byId = snapshot.byId;
   if (!byId || typeof byId !== "object") return null;
+ // The panel's `main` seat is not session-bound on every host release, so the active
+ // session comes from the retention counts the conversation itself publishes: a
+ // session counts as open while any source still holds it. Counting every source
+ // (not one hard-coded label) keeps this working when the host renames its own.
   var bestId = null;
-  var bestViews = 0;
+  var bestHeld = 0;
   var bestAt = -1;
   for (var id in byId) {
     if (!Object.prototype.hasOwnProperty.call(byId, id)) continue;
     var record = byId[id];
     if (!record || typeof record !== "object") continue;
-    var views = wfFinite(record.retainedBy && record.retainedBy.mainView);
-    if (views === null || views <= 0) continue;
+    var held = wfRetentionOf(record);
+    if (held <= 0) continue;
     var at = wfFinite(record.lastActivityAt);
     if (at === null) at = wfFinite(record.updatedAt);
     if (at === null) at = 0;
-    if (views > bestViews || (views === bestViews && at > bestAt)) {
+    if (held > bestHeld || (held === bestHeld && at > bestAt)) {
       bestId = id;
-      bestViews = views;
+      bestHeld = held;
       bestAt = at;
     }
   }
   return bestId;
+}
+
+/**
+ * How many live references still hold one session record.
+ *
+ * The record carries `retainedBy` as a per-source count map; hosts differ in which
+ * labels they use, so every positive count is summed. A host that only publishes
+ * `referenceCount` is read from that instead.
+ */
+function wfRetentionOf(record) {
+  var total = 0;
+  var bySource = record.retainedBy;
+  if (bySource && typeof bySource === "object") {
+    for (var source in bySource) {
+      if (!Object.prototype.hasOwnProperty.call(bySource, source)) continue;
+      var count = wfFinite(bySource[source]);
+      if (count !== null && count > 0) total += count;
+    }
+  }
+  if (total > 0) return total;
+  var references = wfFinite(record.referenceCount);
+  return references !== null && references > 0 ? references : 0;
 }
 
 /* ------------------------------------------------------------------------- */

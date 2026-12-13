@@ -29,6 +29,10 @@ var DICT_ZH = {
   "panel.aria": "工作流地图：{task}",
   "panel.title": "工作流地图",
   "panel.task.fallback": "当前会话",
+  "panel.empty.noSession": "当前没有活动的会话：打开一个会话后，这里显示它的分步工作流。",
+  "panel.empty.loading": "正在读取会话…",
+  "panel.empty.error": "读取失败：{reason}",
+  "panel.empty.reason": "宿主没有返回原因",
   "panel.progress": "{done}/{total} 步 · {percent}%",
   "panel.planning": "规划中…",
   "panel.planning.note": "计划尚未提交，提交后会显示分步。",
@@ -262,6 +266,10 @@ var DICT_EN = {
   "panel.aria": "Workflow map: {task}",
   "panel.title": "Workflow map",
   "panel.task.fallback": "Current session",
+  "panel.empty.noSession": "No active session: open a conversation and its step-by-step workflow appears here.",
+  "panel.empty.loading": "Reading the session…",
+  "panel.empty.error": "Read failed: {reason}",
+  "panel.empty.reason": "the host returned no reason",
   "panel.progress": "{done}/{total} steps · {percent}%",
   "panel.planning": "Planning…",
   "panel.planning.note": "The plan has not been submitted yet; steps appear after it is.",
@@ -1387,8 +1395,60 @@ function wfFire(fn, argument) {
   if (typeof fn === "function") fn(argument);
 }
 
+/**
+ * The frame drawn while there is nothing to draw: no session held by this seat, the
+ * first read still in flight, or a host that refused the read.
+ *
+ * Rendering the shell in these states (instead of nothing) is what keeps a click on
+ * the sidebar entry from opening a blank page, and it says which of the three it is.
+ */
+function wfRenderEmpty(prefs, say, ui) {
+  var settings = wfSettingsOf(prefs);
+  var status = typeof ui.status === "string" && ui.status !== "" ? ui.status : "idle";
+  var text;
+  if (status === "error") {
+    var reason = typeof ui.error === "string" && ui.error !== "" ? ui.error : say("panel.empty.reason");
+    text = say("panel.empty.error", { reason: reason });
+  } else if (typeof ui.sessionId === "string" && ui.sessionId !== "") {
+    text = say("panel.empty.loading");
+  } else {
+    text = say("panel.empty.noSession");
+  }
+  return h(
+    "div",
+    {
+      className: "wf-root",
+      key: "wf-root",
+      "data-dsh-workflow-map": "root",
+      "data-idle": "1",
+      "data-motion": "static",
+      "data-motion-pref": settings.motion,
+      "data-palette": settings.palette,
+      "data-detail": settings.detail,
+      "data-node-limit": String(settings.nodeLimit),
+    },
+    h(
+      "section",
+      {
+        className: "wf-card",
+        key: "card",
+        role: "region",
+        "aria-label": say("panel.title"),
+        "data-dsh-workflow-map": "panel",
+        "data-kind": "empty",
+        "data-status": status,
+      },
+      h(
+        "div",
+        { className: "wf-body", key: "body", "data-kind": "empty" },
+        h("div", { className: "wf-empty", key: "empty" }, text)
+      )
+    )
+  );
+}
+
 function wfRenderPanel(model, prefs, say, actions, ui) {
-  if (!model) return null;
+  if (!model) return wfRenderEmpty(prefs, say, ui || {});
  // the header badge's only number: rows the session has not taken yet.
   var pendingCount = wfPendingInjectCount(model.injects);
   var extras = ui || {};

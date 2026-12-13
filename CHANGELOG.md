@@ -3,6 +3,28 @@
 `dsh-workflow-map` 的所有重要变更记录在此。
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循 [SemVer](https://semver.org/)。
 
+## [1.3.1] - 2026-12-13
+
+> 修复 0.3.0 下面板打开后空白：主内容区座位在该版本不再绑定会话，面板既找不到会话也没有空态，渲染结果为空。
+
+### Fixed
+
+- **会话识别不再依赖单一保留来源。** `main` 座位在 DSH 0.3.0 起不再自动绑定会话
+  （槽位文档：保留键 `conversation` 承载对话，其它键「不接收 Session 绑定」）。
+  原先只认 `snapshot.current` 与 `retainedBy.mainView` 两项，两者都不再存在时返回 `null`，
+  面板随即整块不渲染。现在按记录上的全部保留来源求和选出仍被持有的会话，
+  无 `retainedBy` 时回落 `referenceCount`。
+- **无数据时渲染外壳，而不是空白。** 面板在「没有活动会话」「首次读取中」「读取失败」
+  三种情况下都画出框架并给出对应文案，读取失败时附带宿主返回的原因（如 `HTTP 503`）。
+  此前这三种情况一律返回 `null`，用户看到的就是点进去一片空白。
+
+### Changed
+
+- 词典新增 `panel.empty.noSession` / `panel.empty.loading` / `panel.empty.error` /
+  `panel.empty.reason` 四个键（中英同步）。
+- `tools/selftest-panel.mjs` 的 `model.null` 断言改为覆盖三种空态，另加空态与
+  `null` 模型一致的检查。
+
 ## [1.3.0] - 2026-12-13
 
 > 支持 DSH 0.3.0-rc.1：插件此前因宿主版本声明不覆盖 0.3.x 被整包跳过，界面上的侧栏入口与会话标签一起消失。
