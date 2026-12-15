@@ -3,6 +3,38 @@
 `dsh-workflow-map` 的所有重要变更记录在此。
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循 [SemVer](https://semver.org/)。
 
+## [1.4.0] - 2026-12-15
+
+> 地图跟随当前会话；步骤详情显示最近一次进度汇报的原文；手动刷新强制重读；删除「收起」；进度心跳改为默认关闭。
+
+### Added
+
+- **步骤详情新增蓝色「进度汇报：{note}」一行**：取该步骤最近一次 `report_step_progress`
+  调用写入的 `stepProgress/report` 事件里的 `note`（`wfBuildStepDetail` 从该步骤的 report
+  节点取最后一条非空 `detail`）。没有 `note` 的步骤不显示这一行。
+
+### Removed
+
+- **「收起」功能整体删除**：顶栏按钮、折叠后的胶囊态（`wf-capsule*` 及其 CSS）、
+  `Alt+W` 快捷键、`prefs.collapsed` 字段与 `capsule.*` 词典条目都不再存在。旧
+  localStorage 里残留的 `collapsed: true` 会被忽略，面板始终以完整布局渲染。
+
+### Fixed
+
+- **地图跟随当前会话。** 会话识别优先 `retainedBy.mainView`（对话自身持有的那个会话），
+  切换或新建任务后地图随之切换，不再因为别的会话引用数更多而停在旧任务。
+- **手动刷新真正重读。** 顶栏的 ↻ 会清空 ETag 后重新请求，并随重渲染重新解析当前会话；
+  自动轮询仍按内容哈希 ETag 在每次 `report_step_progress` 后 0.8 秒内更新。
+- **没有活动会话时显示空态，不再残留旧任务。** 宿主已经在 `retainedBy` 里发布 `mainView`
+  计数却全为 0，说明当前没有任何打开的会话；此时地图显示「没有活动的会话」，不再回落到
+  列表里恰好还持有引用的旧会话。
+
+### Changed
+
+- **进度心跳默认关闭。** 宿主默认间隔 `DEFAULT_HEARTBEAT_MINUTES` 与客户端默认
+  `WF_HEARTBEAT_DEFAULT` 均改为 0；在设置卡选择 3 / 5 / 10 / 20 分钟才开启。
+  README、README.en 与 `cordis.patch.yml` 注释同步。
+
 ## [1.3.3] - 2026-12-13
 
 > 修复 0.3.0 下每个请求都返回「HTTP 503 · connection admission is unavailable on this host」。

@@ -4,10 +4,9 @@
  * Structure:
  * wfMakeSay dictionary lookup with {placeholder} interpolation + fallback
  * wfUseSessionId props.useSessions → the active session id
- * wfUsePrefs localStorage-backed {width, height, collapsed, selectedStep}
+ * wfUsePrefs localStorage-backed {width, height, selectedStep}
  * wfUseSnap the 800 ms / 3 s conditional poll loop
  * wfUseStyle <style id="dsh-workflow-map-css">, removed on unmount
- * wfUseAltW Alt+W toggles collapsed
  * wfUseSessionReset drops a remembered step selection when the session changes
  * WorkflowMapPanel the overlay occupant
  * wfRenderPanel PURE: (model, prefs, say, actions, ui) → element tree | null
@@ -37,8 +36,6 @@ var DICT_ZH = {
   "panel.progress": "{done}/{total} 步 · {percent}%",
   "panel.planning": "规划中…",
   "panel.planning.note": "计划尚未提交，提交后会显示分步。",
-  "panel.collapse": "收起",
-  "panel.expand": "展开",
   "panel.refresh": "刷新",
   "panel.refresh.hint": "立即重新读取这一步的状态（自动刷新每 0.8 秒一次，这里是不等它的手动兜底）",
   "panel.refresh.done": "已刷新",
@@ -165,6 +162,7 @@ var DICT_ZH = {
   "panel.step.detailclose": "收起分步详情",
   "panel.step.detailaria": "第 {n} 步详情",
   "panel.step.report": "报告",
+  "panel.step.reportnote": "进度汇报：{note}",
   "panel.step.noreport": "这一步还没交报告",
   "panel.step.nosummary": "报告没有摘要",
   "panel.step.artifacts": "产物",
@@ -257,10 +255,6 @@ var DICT_ZH = {
   "panel.inject.revoke.hint": "这条还在收件箱里、当前轮次尚未取用，所以可以撤回。撤回后它不会进入会话；一旦被轮次接下，就只能等它执行。",
   "panel.inject.revoking": "撤回中…",
   "panel.inject.revoke.failed": "撤回失败（宿主未给出原因）",
-  "capsule.aria": "打开工作流地图面板",
-  "capsule.title": "工作流地图",
-  "capsule.progress": "{done}/{total} · {percent}%",
-  "capsule.hint": "点击展开",
 };
 
 var DICT_EN = {
@@ -275,8 +269,6 @@ var DICT_EN = {
   "panel.progress": "{done}/{total} steps · {percent}%",
   "panel.planning": "Planning…",
   "panel.planning.note": "The plan has not been submitted yet; steps appear after it is.",
-  "panel.collapse": "Collapse",
-  "panel.expand": "Expand",
   "panel.refresh": "Refresh",
   "panel.refresh.hint": "Read this step's state again now (auto-refresh runs every 0.8 s; this is the manual fallback)",
   "panel.refresh.done": "Refreshed",
@@ -439,6 +431,7 @@ var DICT_EN = {
   "panel.step.detailclose": "Hide step details",
   "panel.step.detailaria": "Step {n} details",
   "panel.step.report": "Report",
+  "panel.step.reportnote": "Progress report: {note}",
   "panel.step.noreport": "No report for this step yet",
   "panel.step.nosummary": "The report has no summary",
   "panel.step.artifacts": "Artifacts",
@@ -481,10 +474,6 @@ var DICT_EN = {
   "panel.settings.export.downloadmarkdown": "Download .md",
   "panel.settings.export.downloadjson": "Download .json",
   "panel.stale": "Offline (last data shown)",
-  "capsule.aria": "Open the workflow map panel",
-  "capsule.title": "Workflow map",
-  "capsule.progress": "{done}/{total} · {percent}%",
-  "capsule.hint": "Click to expand",
 };
 
 var WF_DICTS = { zh: DICT_ZH, en: DICT_EN };
@@ -558,7 +547,7 @@ function wfUsePrefs() {
     function () {
       wfSavePrefs(prefs);
     },
-    [prefs.width, prefs.height, prefs.collapsed, prefs.selectedStep,
+    [prefs.width, prefs.height, prefs.selectedStep,
       prefs.palette, prefs.motion, prefs.detail, prefs.nodeLimit]
   );
 
@@ -609,7 +598,7 @@ function wfUseSnap(sessionId) {
         return document.visibilityState === "visible" ? WF_POLL_VISIBLE : WF_POLL_HIDDEN;
       }
 
-      function tick() {
+      function tick(force) {
         if (stopped) return;
  // One loop, not one per click. A direct call (the ↻ button, a visibility change)
  // arrives while a scheduled tick is still pending; without this, every call leaves
@@ -626,6 +615,9 @@ function wfUseSnap(sessionId) {
         }
         controller = typeof AbortController === "function" ? new AbortController() : null;
         var signal = controller ? controller.signal : undefined;
+ // A manual pull reads the body again instead of trusting the cached validator, so a
+ // click is a real re-read of the host rather than another 304 against the old tag.
+        if (force === true) etag = "";
         inflight += 1;
         wfPollOnce(window.fetch, wfPollUrl(sessionId), etag, signal).then(function (result) {
           inflight -= 1;
@@ -701,7 +693,7 @@ function wfUseSnap(sessionId) {
     error: snap.error,
     refresh: function () {
       var pull = tickRef.current;
-      if (typeof pull === "function") pull();
+      if (typeof pull === "function") pull(true);
     },
   };
 }
@@ -740,25 +732,6 @@ function wfUseFlashClear(stamp, clear) {
     },
     [stamp]
   );
-}
-
-/** Alt+W toggles the collapsed state; the listener is removed on unmount. */
-function wfUseAltW(updatePrefs) {
-  React.useEffect(function () {
-    function onKeyDown(event) {
-      if (!event || !event.altKey || event.ctrlKey || event.metaKey) return;
-      var key = event.key || "";
-      if (!(key === "w" || key === "W" || key === "ω" || event.code === "KeyW")) return;
-      if (typeof event.preventDefault === "function") event.preventDefault();
-      updatePrefs(function (prev) {
-        return { collapsed: !prev.collapsed };
-      });
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return function () {
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, []);
 }
 
 /**
@@ -1168,7 +1141,6 @@ function WorkflowMapPanel(props) {
   var centeredStep = centeredPair[0];
   var setCenteredStep = centeredPair[1];
   wfUseStyle();
-  wfUseAltW(updatePrefs);
   wfUseSessionReset(sessionId, updatePrefs);
 
   var say = wfMakeSay(props && props.t);
@@ -1201,12 +1173,6 @@ function WorkflowMapPanel(props) {
   wfUseSnapshotUrls();
 
   var actions = {
-    onCollapse: function () {
-      updatePrefs({ collapsed: true });
-    },
-    onExpand: function () {
-      updatePrefs({ collapsed: false });
-    },
  // Hot injection is a PAGE, not a split: opening it replaces whatever the right page was
  // showing; closing it closes the page (the composer's draft stays in React state).
     onToggleInject: function () {
@@ -1462,66 +1428,17 @@ function wfRenderPanel(model, prefs, say, actions, ui) {
   var refreshed = wfFinite(extras.refreshed) === null ? 0 : extras.refreshed;
  // the two attributes the living layer needs. `motion` comes from the system's
  // prefers-reduced-motion preference (pulse.js), `idle` from the model's running flag.
- // Both live on .wf-root so the capsule is covered as well as the panel.
+ // Both live on .wf-root so every surface inside the panel reads them.
   var motion = extras.motion === "static" ? "static" : "css";
   var idle = extras.idle === true;
  // the layout owns the geometry. There is no dragged width, no pinned height and
  // no viewport clamp any more — the centre column decides both, and the card fills it.
-  var collapsed = prefs.collapsed === true;
   var planning = model.kind === "planning";
  // one sanitised settings record drives the root data attributes and the
  // settings card, so a click can never leave the DOM and the card disagreeing.
  // Read the live prefs, not model.settings: a click must change the root attributes
  // on the same render even before the next poll produces an equivalent model.
   var settings = wfSettingsOf(prefs);
-  if (collapsed) {
-    var capsuleText = planning
-      ? say("panel.planning")
-      : say("capsule.progress", {
-          done: model.progress.done,
-          total: model.progress.total,
-          percent: model.progress.percent,
-        });
-    return h(
-      "div",
-      {
-        className: "wf-root",
-        key: "wf-root",
-        "data-dsh-workflow-map": "root",
-        "data-idle": idle ? "1" : "0",
-        "data-motion": motion,
-        "data-motion-pref": settings.motion,
-        "data-palette": settings.palette,
-        "data-detail": settings.detail,
-        "data-node-limit": String(settings.nodeLimit),
-      },
- // collapsed = a folded row inside the main area, not a floating capsule.
- // The row keeps the live count so the panel can be left folded and still be read.
-      h(
-        "div",
-        { className: "wf-capsule-bar", key: "capsule-bar" },
-        h(
-          "button",
-          {
-            type: "button",
-            key: "capsule",
-            className: "wf-capsule",
-            "data-dsh-workflow-map": "capsule",
-            "aria-expanded": "false",
-            "aria-label": say("capsule.aria"),
-            title: say("capsule.title") + " — " + capsuleText,
-            onClick: function () {
-              wfFire(fire.onExpand);
-            },
-          },
-          h("span", { className: "wf-dot", key: "dot", "aria-hidden": "true" }),
-          h("span", { className: "wf-capsule-text", key: "text" }, capsuleText)
-        ),
-        h("span", { className: "wf-capsule-hint", key: "hint" }, say("capsule.hint"))
-      )
-    );
-  }
-
   var header = h(
     "header",
     { className: "wf-head", key: "head" },
@@ -1590,20 +1507,6 @@ function wfRenderPanel(model, prefs, say, actions, ui) {
           },
         },
         refreshed > 0 ? say("panel.refresh.done") : "↻"
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          key: "collapse",
-          className: "wf-btn",
-          title: say("panel.collapse"),
-          "aria-label": say("panel.collapse"),
-          onClick: function () {
-            wfFire(fire.onCollapse);
-          },
-        },
-        "‒"
       ),
  // the hot-inject entry is now a NAMED, prominent button (it is
  // prominent and in Chinese), not a ⇄ glyph: the glyph said "split the column", which no longer exists

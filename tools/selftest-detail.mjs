@@ -939,6 +939,34 @@ const leakyTree = T.renderPanel(leakyModel, { ...prefs }, say, actions, extrasFo
 check('privacy.treeClean', textOf(leakyTree).indexOf(SECRET) === -1, 'no body text in the whole panel');
 
 /* ------------------------------------------------------------------------- */
+/* step detail: the model's latest progress report note                      */
+/* ------------------------------------------------------------------------- */
+
+const noteRow = { index: 0, planIndex: null, title: 'S', status: 'running', statusKey: 'panel.status.running', startedAt: T0, endedAt: null, nodeCount: 2 };
+const noteNodes = [
+  { id: 'r1', kind: 'report', tool: '', title: '进度自报 20%', detail: '先读代码', fileList: [], at: T0 },
+  { id: 'r2', kind: 'report', tool: '', title: '进度自报 40%', detail: '正在改入口', fileList: [], at: T0 + 1000 },
+];
+const noteDetail = T.buildStepDetail(noteRow, noteNodes, null);
+check('stepDetail.reportNote.latest', noteDetail.reportNote === '正在改入口', noteDetail.reportNote);
+const noNoteDetail = T.buildStepDetail(
+  noteRow,
+  [{ id: 'r1', kind: 'report', tool: '', title: '进度自报 20%', detail: '', fileList: [], at: T0 }],
+  null
+);
+check('stepDetail.reportNote.empty', noNoteDetail.reportNote === '', JSON.stringify(noNoteDetail.reportNote));
+const noteTree = T.renderStepDetail(createElement, noteDetail, say, {}, {});
+const noteLine = byClass(noteTree, 'wf-step-report-note');
+check('stepDetail.reportNote.rendered', noteLine.length === 1 && textOf(noteLine[0]) === '进度汇报：正在改入口', textOf(noteLine[0]));
+check(
+  'stepDetail.reportNote.blueCss',
+  T.css().includes('.wf-step-report-note') && T.css().includes('color:#4da3ff'),
+  'blue rule present'
+);
+const emptyNoteTree = T.renderStepDetail(createElement, noNoteDetail, say, {}, {});
+check('stepDetail.reportNote.absent', byClass(emptyNoteTree, 'wf-step-report-note').length === 0, 'no empty line');
+
+/* ------------------------------------------------------------------------- */
 /* report */
 /* ------------------------------------------------------------------------- */
 

@@ -74,7 +74,7 @@ function fakeTimer() {
 /* --- 1. normalize -------------------------------------------------------- */
 const d = normalizeHeartbeatConfig(undefined);
 check("norm.default.minutes", d.minutes === DEFAULT_HEARTBEAT_MINUTES, d.minutes);
-check("norm.default.enabled", d.enabled === true, d.enabled);
+check("norm.default.enabled", d.enabled === false, d.enabled);
 check("norm.default.ms", d.intervalMs === DEFAULT_HEARTBEAT_MINUTES * 60000, d.intervalMs);
 
 const off = normalizeHeartbeatConfig({ intervalMinutes: 0 });

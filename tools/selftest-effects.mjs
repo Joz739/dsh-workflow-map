@@ -119,8 +119,6 @@ const say = T.makeSay(undefined);
 const prefs = T.defaultPrefs();
 const noop = () => {};
 const actions = {
-  onCollapse: noop,
-  onExpand: noop,
   onClose: noop,
   onToggleSettings: noop,
   onSelectStep: noop,
@@ -543,12 +541,12 @@ const idleTree = T.renderPanel(idleModel, prefs, say, actions, { ...ui, idle: tr
 check('render.idle', byData(idleTree, 'root')[0].props['data-idle'] === '1', 'idle puts data-idle=1 on the root');
 const staticTree = T.renderPanel(live, prefs, say, actions, { ...ui, motion: 'static' });
 check('render.static', byData(staticTree, 'root')[0].props['data-motion'] === 'static', 'reduced motion puts data-motion=static');
-const capsuleTree = T.renderPanel(live, { ...prefs, collapsed: true }, say, actions, { ...ui, idle: true, motion: 'static' });
-const capsuleRoot = byData(capsuleTree, 'root')[0];
+const idleStaticTree = T.renderPanel(live, prefs, say, actions, { ...ui, idle: true, motion: 'static' });
+const idleStaticRoot = byData(idleStaticTree, 'root')[0];
 check(
-  'render.capsule.attrs',
-  capsuleRoot.props['data-idle'] === '1' && capsuleRoot.props['data-motion'] === 'static' && byData(capsuleTree, 'panel').length === 0,
-  JSON.stringify({ idle: capsuleRoot.props['data-idle'], motion: capsuleRoot.props['data-motion'] })
+  'render.root.idleStatic',
+  idleStaticRoot.props['data-idle'] === '1' && idleStaticRoot.props['data-motion'] === 'static',
+  JSON.stringify({ idle: idleStaticRoot.props['data-idle'], motion: idleStaticRoot.props['data-motion'] })
 );
 
 // the two-column layer itself is no longer mounted (there is no second column to connect).

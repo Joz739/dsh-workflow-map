@@ -74,7 +74,7 @@ function wfSessionFileAddress(sessionId, path) {
  * `width` / `height` are no longer written by the UI — the layout owns both —
  * but they are still READ and sanitised, because a record written by ..12 sits in
  * every user's localStorage. Keeping the two fields means an upgrade never throws away
- * `collapsed` / `selectedStep` / the presentation settings just because an old record
+ * `selectedStep` / the presentation settings just because an old record
  * happens to carry a size.
  */
 function wfDefaultPrefs() {
@@ -82,7 +82,6 @@ function wfDefaultPrefs() {
   return {
     width: WF_DEFAULT_WIDTH,
     height: WF_DEFAULT_HEIGHT,
-    collapsed: WF_DEFAULT_COLLAPSED,
     selectedStep: null,
     palette: display.palette,
     motion: display.motion,
@@ -112,7 +111,6 @@ function wfSanitizePrefs(input) {
     var h = wfClamp(input.height, 0, WF_MAX_HEIGHT);
     base.height = h > 0 && h < WF_MIN_HEIGHT ? WF_MIN_HEIGHT : Math.round(h);
   }
-  if (typeof input.collapsed === "boolean") base.collapsed = input.collapsed;
   if (wfFinite(input.selectedStep) !== null) {
     var index = Math.round(input.selectedStep);
     base.selectedStep = index >= 0 ? index : null;
@@ -182,7 +180,6 @@ function wfApplyPrefsPatch(prev, patch) {
   var merged = {
     width: wfFinite(next.width) === null ? base.width : next.width,
     height: wfFinite(next.height) === null ? base.height : next.height,
-    collapsed: typeof next.collapsed === "boolean" ? next.collapsed : base.collapsed,
     selectedStep:
       next.selectedStep === null
         ? null
@@ -327,10 +324,39 @@ function wfSessionIdFromSnapshot(snapshot) {
   if (typeof active === "string" && active !== "") return active;
   var byId = snapshot.byId;
   if (!byId || typeof byId !== "object") return null;
- // The panel's `main` seat is not session-bound on every host release, so the active
- // session comes from the retention counts the conversation itself publishes: a
- // session counts as open while any source still holds it. Counting every source
- // (not one hard-coded label) keeps this working when the host renames its own.
+  // The panel's `main` seat is not session-bound on every host release, so the active
+  // session comes from what the conversation itself retains. `mainView` is the
+  // conversation's own hold (ui-workspace retains the open conversation with
+  // source `mainView`): prefer it, so switching to another session moves the map
+  // with it instead of staying on a session the list happens to hold more of.
+  var shown = null;
+  var shownAt = -1;
+  // Set when at least one row publishes a `mainView` count at all. A host that publishes
+  // zeros there is saying "nothing is open" — that must read as no session, not as a
+  // reason to show some older session the list happens to retain.
+  var sawMainView = false;
+  for (var sid in byId) {
+    if (!Object.prototype.hasOwnProperty.call(byId, sid)) continue;
+    var row = byId[sid];
+    if (!row || typeof row !== "object") continue;
+    var bySource = row.retainedBy;
+    if (bySource && typeof bySource === "object" && Object.prototype.hasOwnProperty.call(bySource, "mainView")) {
+      sawMainView = true;
+    }
+    var mainViews = wfFinite(bySource && bySource.mainView);
+    if (mainViews === null || mainViews <= 0) continue;
+    var rowAt = wfFinite(row.lastActivityAt);
+    if (rowAt === null) rowAt = wfFinite(row.updatedAt);
+    if (rowAt === null) rowAt = 0;
+    if (rowAt >= shownAt) {
+      shown = sid;
+      shownAt = rowAt;
+    }
+  }
+  if (shown !== null) return shown;
+  if (sawMainView) return null;
+  // No conversation hold published (older hosts, or a host that renamed the label):
+  // fall back to every source summed, then the most recently active session.
   var bestId = null;
   var bestHeld = 0;
   var bestAt = -1;
@@ -494,12 +520,17 @@ function wfBuildStepDetail(row, nodes, plan) {
   var seen = Object.create(null);
   var files = 0;
   var tools = 0;
+  var reportNote = "";
   var firstAt = null;
   var lastAt = null;
   for (var i = 0; i < list.length; i += 1) {
     var node = list[i];
     if (!node) continue;
     if (node.kind === "tool") tools += 1;
+    // The model's own words from its latest report_step_progress for this step.
+    if (node.kind === "report" && typeof node.detail === "string" && node.detail !== "") {
+      reportNote = node.detail;
+    }
     var fileList = Array.isArray(node.fileList) ? node.fileList : [];
     for (var f = 0; f < fileList.length; f += 1) {
       var path = fileList[f] && fileList[f].path;
@@ -530,6 +561,7 @@ function wfBuildStepDetail(row, nodes, plan) {
     truncated: Math.max(0, nodeCount - list.length),
     startedAt: startedAt,
     endedAt: endedAt,
+    reportNote: reportNote,
     report: wfStepReport(plan, row.planIndex),
   };
 }

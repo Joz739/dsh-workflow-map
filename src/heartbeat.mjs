@@ -30,8 +30,8 @@ export const HEARTBEAT_MARKER = "【进度心跳】";
 /** Chosen interval choices, in minutes; 0 = off. See normalize for the enforced bounds. */
 export const HEARTBEAT_MINUTE_OPTIONS = Object.freeze([0, 3, 5, 10, 20]);
 
-/** Default interval: 5 minutes. */
-export const DEFAULT_HEARTBEAT_MINUTES = 5;
+/** Default interval: off. The reminder is opt-in from the settings card. */
+export const DEFAULT_HEARTBEAT_MINUTES = 0;
 
 /** Hard bounds applied to any value that arrives (config, file, or HTTP body). */
 export const MIN_INTERVAL_MS = 60 * 1000;
@@ -97,14 +97,15 @@ export function normalizeHeartbeatConfig(raw) {
   }
   if (!Number.isFinite(minutes) || minutes < 0) minutes = DEFAULT_HEARTBEAT_MINUTES;
   const rawMs = minutes * 60000;
+  const intervalMs = rawMs <= 0 ? 0 : clampMs(rawMs);
   const explicitEnabled = typeof src.enabled === "boolean" ? src.enabled : null;
-  const enabled = explicitEnabled === null ? true : explicitEnabled;
+  // Absent `enabled` follows the interval: 0 minutes means off, anything else on.
+  const enabled = explicitEnabled === null ? intervalMs > 0 : explicitEnabled;
   const text =
     typeof src.text === "string" && src.text.trim() !== ""
       ? src.text.slice(0, 1000)
       : REMINDER_TEXT_DEFAULT;
   const rootsOnly = typeof src.rootsOnly === "boolean" ? src.rootsOnly : true;
-  const intervalMs = rawMs <= 0 ? 0 : clampMs(rawMs);
   return Object.freeze({
     enabled: enabled && intervalMs > 0,
     minutes: intervalMs <= 0 ? 0 : Math.round(intervalMs / 60000),

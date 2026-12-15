@@ -21,7 +21,7 @@
 
 var WF_STYLE_ID = "dsh-workflow-map-css";
 
-/** localStorage key for {width, height, collapsed, selectedStep}. */
+/** localStorage key for {width, height, selectedStep}. */
 var WF_PREFS_KEY = "dsh-workflow-map:prefs";
 
 /** Poll cadence: 800 ms while the page is visible, 3 s while it is hidden. */
@@ -45,7 +45,6 @@ var WF_MAX_HEIGHT = 860;
  * (stacking inside the column is ordinary document order). Kept as a named constant
  * so a future overlay seat can reintroduce one deliberately. */
 var WF_Z_INDEX = 0;
-var WF_DEFAULT_COLLAPSED = false;
 /** presentation prefs. Values are an allow-list: a hand-edited localStorage
  * record can only pick one of these, never invent a new visual mode. */
 var WF_PALETTES = ["rainbow", "brand", "soft"];
@@ -54,9 +53,10 @@ var WF_DETAIL_MODES = ["summary", "title"];
 /** 0 means "all" (no window), matching the 4th choice in the settings card. */
 var WF_NODE_LIMITS = [30, 60, 120, 0];
 /** Heartbeat interval choices, in minutes; 0 = off. A 1-minute floor is pointless because a long
- * tool call cannot be interrupted mid-flight anyway, and >20 min leaves the bar stale; 5 is the default. */
+ * tool call cannot be interrupted mid-flight anyway, and >20 min leaves the bar stale.
+ * Off by default: the reminder is opt-in from the settings card. */
 var WF_HEARTBEAT_MINUTES = [0, 3, 5, 10, 20];
-var WF_HEARTBEAT_DEFAULT = 5;
+var WF_HEARTBEAT_DEFAULT = 0;
 var WF_HEARTBEAT_PATH = "/dsh-workflow/heartbeat";
 
 /**
@@ -628,6 +628,9 @@ var WF_CSS = [
 
   ".wf-node-detail{margin-top:5px}",
   ".wf-step-detail{margin-top:6px}",
+ // the model's own words from its latest report_step_progress call, blue like a link
+  ".wf-step-report-note{font-size:11px;line-height:1.5;color:#4da3ff;" +
+    "overflow-wrap:anywhere;white-space:pre-wrap}",
   ".wf-node-detail,.wf-step-detail{position:relative;display:flex;flex-direction:column;gap:5px;min-width:0;" +
     "padding:7px 8px;border-radius:8px;font-size:10.5px;line-height:1.45;" +
     "background:var(--dsw-alias-bg-layer-1,#232733);border:1px solid var(--dsw-alias-border-l1,rgba(255,255,255,.12))}",
@@ -726,17 +729,6 @@ var WF_CSS = [
   ".wf-detail-close:hover{color:var(--dsw-alias-label-primary,#e9ecf3);background:var(--dsw-alias-bg-layer-2,#2c3140)}",
   ".wf-detail-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#5b8cff);outline-offset:1px}",
 
- /* collapsed capsule : the main area keeps a one-line pill at its top;
-     clicking it expands the two-column panel back. pointer-events:auto is now the
-     default — the root is a real column, not a click-through overlay. */
-  ".wf-capsule-bar{display:flex;align-items:center;gap:8px;padding:10px 12px}",
- /* collapsed capsule */
-  ".wf-capsule{display:inline-flex;align-items:center;gap:7px;pointer-events:auto;padding:5px 11px;border-radius:999px;" +
-    "font:inherit;font-size:12px;cursor:pointer;color:var(--dsw-alias-label-primary,#e9ecf3);" +
-    "background:var(--dsw-alias-bg-overlay,#1c1f27);border:1px solid var(--dsw-alias-border-l2,rgba(255,255,255,.24));" +
-    "box-shadow:0 8px 24px rgba(0,0,0,.35);font-variant-numeric:tabular-nums}",
-  ".wf-capsule:hover{border-color:var(--dsw-alias-brand-primary,#5b8cff)}",
-  ".wf-capsule:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#5b8cff);outline-offset:2px}",
   ".wf-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:var(--dsw-alias-brand-primary,#5b8cff);" +
     "animation:wf-pulse 1.6s ease-in-out infinite}",
   "@keyframes wf-pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(91,140,255,.55)}50%{opacity:.55;box-shadow:0 0 0 5px rgba(91,140,255,0)}}",
@@ -823,7 +815,7 @@ var WF_CSS = [
 
  /* Idle freezes every animation under the panel (paused keeps the current frame, so the
      still image does not jump); reduced motion removes them outright and keeps the static
-     rainbow ring/curve. Both are attributed on the root, so the capsule is covered too. */
+ rainbow ring/curve. Both are attributed on the root. */
  // The pseudo-elements are listed explicitly: `animation`/`animation-play-state` are NOT
  // inherited, so a rule on `*` never reaches the ring on .wf-step-card::after or the lane dot on
  // .wf-flow-item::before. (The browser measurement caught exactly this.)

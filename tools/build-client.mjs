@@ -297,7 +297,7 @@ for (const [label, needle] of forbidden) {
   if (output.includes(needle)) throw new Error(`generated bundle still contains ${label} (${needle})`);
 }
 
-const zhKeys = [...output.matchAll(/^\s+"(panel\.[a-z.]+|capsule\.[a-z.]+)":/gm)].map((m) => m[1]);
+  const zhKeys = [...output.matchAll(/^\s+"(panel\.[a-z.]+)":/gm)].map((m) => m[1]);
 const zhCount = zhKeys.length;
 if (zhCount === 0 || zhCount % 2 !== 0) {
   throw new Error(`dictionary key count looks wrong (${zhCount}); zh and en must have identical key sets`);

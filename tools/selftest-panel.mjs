@@ -122,11 +122,15 @@ const zhKeys = Object.keys(dicts.zh).sort();
 const enKeys = Object.keys(dicts.en).sort();
 check('dict.equalKeySets', JSON.stringify(zhKeys) === JSON.stringify(enKeys), zhKeys.length + ' vs ' + enKeys.length);
 check('dict.notTiny', zhKeys.length >= 30, zhKeys.length + ' keys');
-check('dict.noPlaceholderLeft', zhKeys.every((key) => key.startsWith('panel.') || key.startsWith('capsule.')), 'namespaced keys');
+check('dict.noPlaceholderLeft', zhKeys.every((key) => key.startsWith('panel.')), 'namespaced keys');
+check(
+  'dict.noCollapseEntries',
+  !zhKeys.some((key) => key.startsWith('capsule.') || key === 'panel.collapse' || key === 'panel.expand'),
+  'the collapse/capsule copy is gone'
+);
 
 const say = T.makeSay(undefined);
 check('say.fallback', say('panel.progress', { done: 3, total: 7, percent: 43 }) === '3/7 步 · 43%', say('panel.progress', { done: 3, total: 7, percent: 43 }));
-check('say.capsule', say('capsule.progress', { done: 5, total: 15, percent: 34 }) === '5/15 · 34%', say('capsule.progress', { done: 5, total: 15, percent: 34 }));
 check('say.unknownKey', say('nope.missing') === 'nope.missing', say('nope.missing'));
 const sayFromT = T.makeSay((key) => (key === 'panel.title' ? 'X' : key));
 check('say.usesT', sayFromT('panel.title') === 'X' && sayFromT('panel.steps') === '总任务分步', 't wins, dictionary covers the rest');
@@ -136,7 +140,7 @@ check('say.usesT', sayFromT('panel.title') === 'X' && sayFromT('panel.steps') ==
 /* ------------------------------------------------------------------------- */
 
 const defaults = T.defaultPrefs();
-check('prefs.defaults', defaults.width === 720 && defaults.height === 0 && defaults.collapsed === false && defaults.selectedStep === null, JSON.stringify(defaults));
+check('prefs.defaults', defaults.width === 720 && defaults.height === 0 && defaults.selectedStep === null, JSON.stringify(defaults));
 check('prefs.badJson', JSON.stringify(T.parsePrefs('{oops')) === JSON.stringify(defaults), 'invalid JSON → defaults');
 check('prefs.empty', T.parsePrefs('').width === 720, 'empty string → defaults');
 check('prefs.nonNumericWidth', T.parsePrefs('{"width":"wide"}').width === 720, 'string width ignored');
@@ -146,12 +150,12 @@ check('prefs.heightFloor', T.parsePrefs('{"height":50}').height === 220, T.parse
 check('prefs.heightCeil', T.parsePrefs('{"height":9000}').height === 860, T.parsePrefs('{"height":9000}').height);
 check('prefs.negativeSelection', T.parsePrefs('{"selectedStep":-1}').selectedStep === null, String(T.parsePrefs('{"selectedStep":-1}').selectedStep));
 check('prefs.selection', T.parsePrefs('{"selectedStep":4,"collapsed":true}').selectedStep === 4, '4');
-check('prefs.collapsed', T.parsePrefs('{"collapsed":true}').collapsed === true, 'true');
+check('prefs.collapsedGone', !('collapsed' in T.parsePrefs('{"collapsed":true}')), 'a stored collapse flag is ignored');
 
-const patched = T.applyPrefsPatch(defaults, { collapsed: true });
-check('prefs.patchKeepsRest', patched.collapsed === true && patched.width === 720, JSON.stringify(patched));
-const toggled = T.applyPrefsPatch({ ...defaults, collapsed: false }, (prev) => ({ collapsed: !prev.collapsed }));
-check('prefs.patchFunctional', toggled.collapsed === true, 'function patch applied to previous value');
+const patched = T.applyPrefsPatch(defaults, { selectedStep: 2 });
+check('prefs.patchKeepsRest', patched.selectedStep === 2 && patched.width === 720, JSON.stringify(patched));
+const toggled = T.applyPrefsPatch({ ...defaults, selectedStep: 1 }, (prev) => ({ selectedStep: prev.selectedStep + 1 }));
+check('prefs.patchFunctional', toggled.selectedStep === 2, 'function patch applied to previous value');
 check('prefs.patchNullSelection', T.applyPrefsPatch({ ...defaults, selectedStep: 3 }, { selectedStep: null }).selectedStep === null, 'null clears the selection');
 
 function memoryStorage() {
@@ -166,13 +170,13 @@ function memoryStorage() {
 }
 
 const storage = memoryStorage();
-const saved = T.savePrefs({ width: 640, height: 500, collapsed: true, selectedStep: 2 }, storage);
+const saved = T.savePrefs({ width: 640, height: 500, selectedStep: 2 }, storage);
 check('prefs.saveOk', saved === true && storage.size() === 1, JSON.stringify(storage.dump()));
 check('prefs.savedKey', Object.keys(storage.dump())[0] === 'dsh-workflow-map:prefs', Object.keys(storage.dump())[0]);
 const reloaded = T.loadPrefs(storage);
 check(
   'prefs.roundTrip',
-  reloaded.width === 640 && reloaded.height === 500 && reloaded.collapsed === true && reloaded.selectedStep === 2,
+  reloaded.width === 640 && reloaded.height === 500 && reloaded.selectedStep === 2 && !('collapsed' in reloaded),
   JSON.stringify(reloaded)
 );
 check('prefs.loadNoStorage', T.loadPrefs(null).width === 720, 'missing storage → defaults');
@@ -255,6 +259,15 @@ const retained = {
 };
 check('session.retainedFallback', T.sessionIdFromSnapshot(retained) === 'c', T.sessionIdFromSnapshot(retained));
 check('session.retainedNoRetention', T.sessionIdFromSnapshot({ byId: { a: {}, b: { retainedBy: { mainView: 0 } } } }) === null, 'no retained main view → null');
+// The conversation's own hold (`mainView`) decides which session is on screen, even when
+// another row carries more references from other sources.
+const switched = {
+  byId: {
+    old: { retainedBy: { list: 5 }, lastActivityAt: 99 },
+    current: { retainedBy: { mainView: 1 }, lastActivityAt: 1 },
+  },
+};
+check('session.mainViewBeatsOtherSources', T.sessionIdFromSnapshot(switched) === 'current', T.sessionIdFromSnapshot(switched));
 
 /* ------------------------------------------------------------------------- */
 /* model */
@@ -336,8 +349,6 @@ check('model.synthetic.filesCount', T.buildModel(synthetic, defaults).flow.nodes
 /* ------------------------------------------------------------------------- */
 
 const actions = {
-  onCollapse() {},
-  onExpand() {},
   onToggleSettings() {},
   onSelectStep() {},
   onReset() {},
@@ -350,7 +361,7 @@ const ui = { settingsOpen: false, status: 'live', error: '', rev: 42, endpoint: 
 const noModel = T.renderPanel(null, defaults, say, actions, ui);
 check('render.nullModel.shell', byData(noModel, 'root').length === 1 && byData(noModel, 'panel').length === 1, 'empty state renders the shell');
 check('render.nullModel.noSessionText', textOf(noModel).includes('没有活动的会话'), textOf(noModel).slice(0, 60));
-check('render.nullModel.noCapsule', byData(noModel, 'capsule').length === 0, 'no capsule without a model');
+check('render.nullModel.noCapsule', byData(noModel, 'capsule').length === 0, 'no capsule element exists');
 
 const emptyView = T.renderPanel(T.buildModel({ steps: [] }, defaults), defaults, say, actions, ui);
 check('render.emptyView.shell', byData(emptyView, 'panel').length === 1, 'empty view renders the shell');
@@ -365,19 +376,9 @@ check('render.emptyModel.noStepsText', textOf(liveShell).includes('还没有记�
 const failedShell = T.renderPanel(null, defaults, say, actions, { ...ui, sessionId: 'session-1', status: 'error', error: 'HTTP 500' });
 check('render.emptyModel.errorText', textOf(failedShell).includes('HTTP 500') && textOf(failedShell).includes('读取失败'), textOf(failedShell).slice(0, 80));
 
-const collapsed = T.renderPanel(model, { ...defaults, collapsed: true }, say, actions, ui);
-const capsule = byData(collapsed, 'capsule');
-check('render.capsule.present', capsule.length === 1, capsule.length);
-check('render.capsule.text', textOf(capsule[0]).includes(view.steps.filter((s) => s.status === 'done').length + '/' + view.steps.length + ' · ' + model.progress.percent + '%'), textOf(capsule[0]));
-check('render.capsule.noPanel', byData(collapsed, 'panel').length === 0, 'capsule is the whole DOM');
-check('render.capsule.dot', childByClass(capsule[0], 'wf-dot') !== undefined, 'pulsing dot present');
-check('render.capsule.clickable', typeof capsule[0].props.onClick === 'function', 'onClick → expand');
-check('render.capsule.aria', typeof capsule[0].props['aria-label'] === 'string' && capsule[0].props['aria-label'].length > 0, capsule[0].props['aria-label']);
-// the folded state is a row INSIDE the main area, not a floating pill: it carries
-// an explicit aria-expanded="false" and the hint that says how to get back.
-check('render.capsule.collapsedAria', capsule[0].props['aria-expanded'] === 'false', capsule[0].props['aria-expanded']);
-check('render.capsule.bar', childByClass(collapsed, 'wf-capsule-bar') !== undefined, 'capsule sits in a bar');
-check('render.capsule.hint', textOf(collapsed).includes('点击展开'), textOf(collapsed).slice(0, 60));
+// A stored `collapsed: true` from an older build must not fold the panel any more.
+const storedCollapse = T.renderPanel(model, T.parsePrefs('{"collapsed":true}'), say, actions, ui);
+check('render.storedCollapse.ignored', byData(storedCollapse, 'panel').length === 1 && byData(storedCollapse, 'capsule').length === 0, 'panel still renders in full');
 const tree = T.renderPanel(model, defaults, say, actions, ui);
 const root = byData(tree, 'root');
 const panel = byData(tree, 'panel')[0];
@@ -401,13 +402,13 @@ check('render.steps.badge', textOf(byData(tree, 'step')[model.selected]).include
 check('render.right.closed', byData(tree, 'right').length === 0, 'the right page is closed by default');
 check('render.headerTitle', textOf(tree).includes(model.task.slice(0, 20)), 'task title rendered');
 check('render.headerProgress', textOf(tree).includes(model.progress.done + '/' + model.progress.total + ' 步 · ' + model.progress.percent + '%'), 'header progress text');
-// Header keeps collapse + settings; the close × is gone with the overlay (the rail icon is
-// how you leave now), so the count is exactly two.
+// Header keeps refresh, hot injection and the star; the close × and the collapse button
+// are both gone (the rail icon is how you leave now), so the count is exactly three.
 const headButtons = findAll(panel, (el) => el.type === 'button').filter((el) => typeof el.props.className === 'string' && el.props.className.split(/\s+/).includes('wf-btn'));
 // The header's own × is gone; the step-detail × (StepDetail.js) is a different control and
 // stays. Assert on the header's buttons instead of the whole tree's text.
 check('render.headerNoClose', headButtons.every((el) => textOf(el) !== '×'), 'no × among the header buttons');
-check('render.headerButtons', headButtons.length === 4, headButtons.length);
+check('render.headerButtons', headButtons.length === 3, headButtons.length);
 // The manual refresh is the fallback for "the map does not update by itself", so it
 // must exist, be FIRST in the row, be named, and reach the action.
 const refreshButton = byData(tree, 'refresh')[0];
@@ -419,6 +420,17 @@ check('refresh.hint', /0\.8/.test(refreshButton.props.title || ''), refreshButto
 check('refresh.notPressed', refreshButton.props['aria-pressed'] === undefined, 'a pull is not a toggle');
 check('refresh.calls', (() => { let hits = 0; const a = { ...actions, onRefresh: () => { hits += 1; } }; const t = T.renderPanel(model, defaults, say, a, ui); const b = byData(t, 'refresh')[0]; b.props.onClick(); return hits === 1; })(), 'click reaches onRefresh once');
 check('refresh.ackGlyph', (() => { const t = T.renderPanel(model, defaults, say, actions, { ...ui, refreshed: 123 }); const b = byData(t, 'refresh')[0]; return b.props['data-refreshed'] === 'true' && textOf(b) === '已刷新'; })(), 'the acknowledgement replaces the glyph');
+// The manual pull clears the validator: an empty tag must send NO If-None-Match, so the
+// host answers 200 with the body instead of 304 against the view the button is trying to leave.
+const seenHeaders = [];
+const tagFetch = (url, init) => {
+  seenHeaders.push(init && init.headers ? init.headers : {});
+  return Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: () => Promise.resolve({ ok: true, view: null, rev: 1 }) });
+};
+await T.pollOnce(tagFetch, '/dsh-workflow/state?sessionId=s', '', null);
+check('refresh.noValidatorWhenEmpty', seenHeaders.length === 1 && !('If-None-Match' in seenHeaders[0]), JSON.stringify(seenHeaders[0]));
+await T.pollOnce(tagFetch, '/dsh-workflow/state?sessionId=s', 'W/"abc"', null);
+check('refresh.validatorWhenKnown', seenHeaders[1] && seenHeaders[1]['If-None-Match'] === 'W/"abc"', JSON.stringify(seenHeaders[1]));
 
 // GitHub star: one header anchor, no network, and the host opens https links externally.
 const star = byData(tree, 'star')[0];
@@ -516,7 +528,6 @@ const planningPanel = byData(planningTree, 'panel')[0];
 check('render.planning.card', planningPanel !== undefined, 'planning can still be collapsed to the panel');
 check('render.planning.body', childByClass(planningPanel, 'wf-body').props['data-kind'] === 'planning', 'one-column planning body');
 check('render.planning.text', textOf(planningPanel).includes('规划中…'), 'planning line');
-check('render.planning.capsule', textOf(byData(T.renderPanel(planningModel, { ...defaults, collapsed: true }, say, actions, ui), 'capsule')[0]).includes('规划中…'), 'capsule says planning');
 
 const noFlowView = { steps: [{ index: 0, title: 'only', status: 'done', percent: 100, nodeIds: [], nodeCount: 0 }], nodes: [] };
 const noFlowModel = T.buildModel(noFlowView, defaults);
@@ -2046,8 +2057,6 @@ const cssNeedles = [
 ['self-report tone', ".wf-prog-label[data-kind='self']"],
 ['card fills the column', '.wf-card{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;min-width:0'],
 ['two columns', 'grid-template-columns:minmax(240px,44%) 1fr'],
-  ['capsule bar', '.wf-capsule-bar{'],
-  ['capsule pulse', '@keyframes wf-pulse'],
  // the card sits flush in the centre column, so the radius belongs to the inner
  // surfaces (cards, capsules, detail blocks) rather than to the frame itself.
   ['inner card radius', '.wf-step-card{grid-area:1/1;display:flex;gap:8px;align-items:flex-start;width:100%;padding:7px 8px;border-radius:8px'],

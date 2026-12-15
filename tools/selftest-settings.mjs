@@ -177,8 +177,6 @@ const view = {
 
 const noop = () => {};
 const actions = {
-  onCollapse: noop,
-  onExpand: noop,
   onClose: noop,
   onToggleSettings: noop,
   onSelectStep: noop,
@@ -208,7 +206,6 @@ check(
     defaults.nodeLimit === 60 &&
     defaults.width === 720 &&
     defaults.height === 0 &&
-    defaults.collapsed === false &&
     defaults.selectedStep === null,
   JSON.stringify(defaults)
 );

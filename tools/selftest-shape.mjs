@@ -221,10 +221,10 @@ check(
 );
 check('client.injects', (client.match(/exports\.inject = \[([^\]]*)\]/) || [])[1].replace(/\s/g, '') === '"slots","locale"', 'inject: ["slots","locale"]');
 check('client.useSessions', /props\.useSessions/.test(client), 'session id comes from the standard useSessions prop');
-check('client.altW', /addEventListener\("keydown", onKeyDown\)/.test(client), 'Alt+W listener installed');
+check('client.noAltW', !/addEventListener\("keydown", onKeyDown\)/.test(client), 'the Alt+W collapse shortcut is gone');
 check('client.prefsKey', client.includes('dsh-workflow-map:prefs'), 'localStorage key dsh-workflow-map:prefs');
 check('client.styleId', client.includes('dsh-workflow-map-css'), '<style id="dsh-workflow-map-css">');
-check('client.prefsShape', /width:[\s\S]{0,40}height:[\s\S]{0,40}collapsed:[\s\S]{0,40}selectedStep:/.test(client), 'prefs {width,height,collapsed,selectedStep}');
+check('client.prefsShape', /width:[\s\S]{0,40}height:[\s\S]{0,40}selectedStep:/.test(client) && !client.includes('collapsed: WF_DEFAULT_COLLAPSED'), 'prefs {width,height,selectedStep}');
 check('client.pollMs', WF_POLL_MS.test(client), 'poll every 800 ms');
 check('client.pollHiddenMs', WF_POLL_HIDDEN_MS.test(client), '3 s while the page is hidden');
 check('client.ifNoneMatch', client.includes('If-None-Match'), 'conditional GET');
@@ -268,7 +268,7 @@ check('client.noGrips', !client.includes('wf-grip-'), 'both resize grips removed
 check('client.noDialog', !client.includes('role: "dialog"'), 'main panel is a region, not a dialog');
 check('client.noCloseBtn', !client.includes('panel.close'), 'no close affordance in the main area');
 check('client.grid', client.includes('grid-template-columns:minmax(240px,44%) 1fr'), 'two-column grid');
-check('client.capsule', /\.wf-capsule\{/.test(client) && client.includes('panel.planning'), 'collapsed capsule + planning line');
+check('client.noCapsule', !client.includes('wf-capsule') && client.includes('panel.planning'), 'the collapsed capsule is gone, the planning line stays');
 check('client.emptyNoDom', /\.wf-empty\{/.test(client) && /return null;/.test(client), 'empty state renders nothing');
 check('client.tokens', ['--dsw-alias-bg-base', '--dsw-alias-border-l1', '--dsw-alias-brand-primary', '--dsw-alias-label-primary'].every((t) => client.includes(t)), 'theme tokens read');
 // the frame's own surface moved from bg-overlay to bg-base (it is no longer a

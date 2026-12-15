@@ -51,7 +51,7 @@ window.__ModuleLoader__.load({
 
     var WF_STYLE_ID = "dsh-workflow-map-css";
 
-    /** localStorage key for {width, height, collapsed, selectedStep}. */
+    /** localStorage key for {width, height, selectedStep}. */
     var WF_PREFS_KEY = "dsh-workflow-map:prefs";
 
     /** Poll cadence: 800 ms while the page is visible, 3 s while it is hidden. */
@@ -75,7 +75,6 @@ window.__ModuleLoader__.load({
      * (stacking inside the column is ordinary document order). Kept as a named constant
      * so a future overlay seat can reintroduce one deliberately. */
     var WF_Z_INDEX = 0;
-    var WF_DEFAULT_COLLAPSED = false;
     /** presentation prefs. Values are an allow-list: a hand-edited localStorage
      * record can only pick one of these, never invent a new visual mode. */
     var WF_PALETTES = ["rainbow", "brand", "soft"];
@@ -84,9 +83,10 @@ window.__ModuleLoader__.load({
     /** 0 means "all" (no window), matching the 4th choice in the settings card. */
     var WF_NODE_LIMITS = [30, 60, 120, 0];
     /** Heartbeat interval choices, in minutes; 0 = off. A 1-minute floor is pointless because a long
-     * tool call cannot be interrupted mid-flight anyway, and >20 min leaves the bar stale; 5 is the default. */
+     * tool call cannot be interrupted mid-flight anyway, and >20 min leaves the bar stale.
+     * Off by default: the reminder is opt-in from the settings card. */
     var WF_HEARTBEAT_MINUTES = [0, 3, 5, 10, 20];
-    var WF_HEARTBEAT_DEFAULT = 5;
+    var WF_HEARTBEAT_DEFAULT = 0;
     var WF_HEARTBEAT_PATH = "/dsh-workflow/heartbeat";
 
     /**
@@ -658,6 +658,9 @@ window.__ModuleLoader__.load({
 
       ".wf-node-detail{margin-top:5px}",
       ".wf-step-detail{margin-top:6px}",
+     // the model's own words from its latest report_step_progress call, blue like a link
+      ".wf-step-report-note{font-size:11px;line-height:1.5;color:#4da3ff;" +
+        "overflow-wrap:anywhere;white-space:pre-wrap}",
       ".wf-node-detail,.wf-step-detail{position:relative;display:flex;flex-direction:column;gap:5px;min-width:0;" +
         "padding:7px 8px;border-radius:8px;font-size:10.5px;line-height:1.45;" +
         "background:var(--dsw-alias-bg-layer-1,#232733);border:1px solid var(--dsw-alias-border-l1,rgba(255,255,255,.12))}",
@@ -756,17 +759,6 @@ window.__ModuleLoader__.load({
       ".wf-detail-close:hover{color:var(--dsw-alias-label-primary,#e9ecf3);background:var(--dsw-alias-bg-layer-2,#2c3140)}",
       ".wf-detail-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#5b8cff);outline-offset:1px}",
 
-     /* collapsed capsule : the main area keeps a one-line pill at its top;
-         clicking it expands the two-column panel back. pointer-events:auto is now the
-         default — the root is a real column, not a click-through overlay. */
-      ".wf-capsule-bar{display:flex;align-items:center;gap:8px;padding:10px 12px}",
-     /* collapsed capsule */
-      ".wf-capsule{display:inline-flex;align-items:center;gap:7px;pointer-events:auto;padding:5px 11px;border-radius:999px;" +
-        "font:inherit;font-size:12px;cursor:pointer;color:var(--dsw-alias-label-primary,#e9ecf3);" +
-        "background:var(--dsw-alias-bg-overlay,#1c1f27);border:1px solid var(--dsw-alias-border-l2,rgba(255,255,255,.24));" +
-        "box-shadow:0 8px 24px rgba(0,0,0,.35);font-variant-numeric:tabular-nums}",
-      ".wf-capsule:hover{border-color:var(--dsw-alias-brand-primary,#5b8cff)}",
-      ".wf-capsule:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#5b8cff);outline-offset:2px}",
       ".wf-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:var(--dsw-alias-brand-primary,#5b8cff);" +
         "animation:wf-pulse 1.6s ease-in-out infinite}",
       "@keyframes wf-pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(91,140,255,.55)}50%{opacity:.55;box-shadow:0 0 0 5px rgba(91,140,255,0)}}",
@@ -853,7 +845,7 @@ window.__ModuleLoader__.load({
 
      /* Idle freezes every animation under the panel (paused keeps the current frame, so the
          still image does not jump); reduced motion removes them outright and keeps the static
-         rainbow ring/curve. Both are attributed on the root, so the capsule is covered too. */
+     rainbow ring/curve. Both are attributed on the root. */
      // The pseudo-elements are listed explicitly: `animation`/`animation-play-state` are NOT
      // inherited, so a rule on `*` never reaches the ring on .wf-step-card::after or the lane dot on
      // .wf-flow-item::before. (The browser measurement caught exactly this.)
@@ -1357,7 +1349,7 @@ window.__ModuleLoader__.load({
      * `width` / `height` are no longer written by the UI — the layout owns both —
      * but they are still READ and sanitised, because a record written by ..12 sits in
      * every user's localStorage. Keeping the two fields means an upgrade never throws away
-     * `collapsed` / `selectedStep` / the presentation settings just because an old record
+     * `selectedStep` / the presentation settings just because an old record
      * happens to carry a size.
      */
     function wfDefaultPrefs() {
@@ -1365,7 +1357,6 @@ window.__ModuleLoader__.load({
       return {
         width: WF_DEFAULT_WIDTH,
         height: WF_DEFAULT_HEIGHT,
-        collapsed: WF_DEFAULT_COLLAPSED,
         selectedStep: null,
         palette: display.palette,
         motion: display.motion,
@@ -1395,7 +1386,6 @@ window.__ModuleLoader__.load({
         var h = wfClamp(input.height, 0, WF_MAX_HEIGHT);
         base.height = h > 0 && h < WF_MIN_HEIGHT ? WF_MIN_HEIGHT : Math.round(h);
       }
-      if (typeof input.collapsed === "boolean") base.collapsed = input.collapsed;
       if (wfFinite(input.selectedStep) !== null) {
         var index = Math.round(input.selectedStep);
         base.selectedStep = index >= 0 ? index : null;
@@ -1465,7 +1455,6 @@ window.__ModuleLoader__.load({
       var merged = {
         width: wfFinite(next.width) === null ? base.width : next.width,
         height: wfFinite(next.height) === null ? base.height : next.height,
-        collapsed: typeof next.collapsed === "boolean" ? next.collapsed : base.collapsed,
         selectedStep:
           next.selectedStep === null
             ? null
@@ -1610,10 +1599,39 @@ window.__ModuleLoader__.load({
       if (typeof active === "string" && active !== "") return active;
       var byId = snapshot.byId;
       if (!byId || typeof byId !== "object") return null;
-     // The panel's `main` seat is not session-bound on every host release, so the active
-     // session comes from the retention counts the conversation itself publishes: a
-     // session counts as open while any source still holds it. Counting every source
-     // (not one hard-coded label) keeps this working when the host renames its own.
+      // The panel's `main` seat is not session-bound on every host release, so the active
+      // session comes from what the conversation itself retains. `mainView` is the
+      // conversation's own hold (ui-workspace retains the open conversation with
+      // source `mainView`): prefer it, so switching to another session moves the map
+      // with it instead of staying on a session the list happens to hold more of.
+      var shown = null;
+      var shownAt = -1;
+      // Set when at least one row publishes a `mainView` count at all. A host that publishes
+      // zeros there is saying "nothing is open" — that must read as no session, not as a
+      // reason to show some older session the list happens to retain.
+      var sawMainView = false;
+      for (var sid in byId) {
+        if (!Object.prototype.hasOwnProperty.call(byId, sid)) continue;
+        var row = byId[sid];
+        if (!row || typeof row !== "object") continue;
+        var bySource = row.retainedBy;
+        if (bySource && typeof bySource === "object" && Object.prototype.hasOwnProperty.call(bySource, "mainView")) {
+          sawMainView = true;
+        }
+        var mainViews = wfFinite(bySource && bySource.mainView);
+        if (mainViews === null || mainViews <= 0) continue;
+        var rowAt = wfFinite(row.lastActivityAt);
+        if (rowAt === null) rowAt = wfFinite(row.updatedAt);
+        if (rowAt === null) rowAt = 0;
+        if (rowAt >= shownAt) {
+          shown = sid;
+          shownAt = rowAt;
+        }
+      }
+      if (shown !== null) return shown;
+      if (sawMainView) return null;
+      // No conversation hold published (older hosts, or a host that renamed the label):
+      // fall back to every source summed, then the most recently active session.
       var bestId = null;
       var bestHeld = 0;
       var bestAt = -1;
@@ -1777,12 +1795,17 @@ window.__ModuleLoader__.load({
       var seen = Object.create(null);
       var files = 0;
       var tools = 0;
+      var reportNote = "";
       var firstAt = null;
       var lastAt = null;
       for (var i = 0; i < list.length; i += 1) {
         var node = list[i];
         if (!node) continue;
         if (node.kind === "tool") tools += 1;
+        // The model's own words from its latest report_step_progress for this step.
+        if (node.kind === "report" && typeof node.detail === "string" && node.detail !== "") {
+          reportNote = node.detail;
+        }
         var fileList = Array.isArray(node.fileList) ? node.fileList : [];
         for (var f = 0; f < fileList.length; f += 1) {
           var path = fileList[f] && fileList[f].path;
@@ -1813,6 +1836,7 @@ window.__ModuleLoader__.load({
         truncated: Math.max(0, nodeCount - list.length),
         startedAt: startedAt,
         endedAt: endedAt,
+        reportNote: reportNote,
         report: wfStepReport(plan, row.planIndex),
       };
     }
@@ -3247,6 +3271,16 @@ window.__ModuleLoader__.load({
       var endClock = wfFormatClock(endedAt);
       var duration = startedAt !== null && startedAt > 0 && endedAt !== null && endedAt > startedAt ? endedAt - startedAt : null;
       var exitCode = report && wfFinite(report.exitCode) !== null ? Math.round(report.exitCode) : null;
+     // The model's latest report_step_progress note for this step, in blue.
+      var reportNote = typeof detail.reportNote === "string" ? detail.reportNote : "";
+      var noteLine =
+        reportNote === ""
+          ? null
+          : h(
+              "div",
+              { className: "wf-step-report-note", key: "report-note", "data-report-note": "true" },
+              say("panel.step.reportnote", { note: reportNote })
+            );
 
       var head = h(
         "div",
@@ -3393,6 +3427,7 @@ window.__ModuleLoader__.load({
           "aria-label": say("panel.step.detailaria", { n: detail.index + 1 }),
         },
         head,
+        noteLine,
         reportBlock,
         stats,
         timing
@@ -8227,10 +8262,9 @@ window.__ModuleLoader__.load({
      * Structure:
      * wfMakeSay dictionary lookup with {placeholder} interpolation + fallback
      * wfUseSessionId props.useSessions → the active session id
-     * wfUsePrefs localStorage-backed {width, height, collapsed, selectedStep}
+     * wfUsePrefs localStorage-backed {width, height, selectedStep}
      * wfUseSnap the 800 ms / 3 s conditional poll loop
      * wfUseStyle <style id="dsh-workflow-map-css">, removed on unmount
-     * wfUseAltW Alt+W toggles collapsed
      * wfUseSessionReset drops a remembered step selection when the session changes
      * WorkflowMapPanel the overlay occupant
      * wfRenderPanel PURE: (model, prefs, say, actions, ui) → element tree | null
@@ -8260,8 +8294,6 @@ window.__ModuleLoader__.load({
       "panel.progress": "{done}/{total} 步 · {percent}%",
       "panel.planning": "规划中…",
       "panel.planning.note": "计划尚未提交，提交后会显示分步。",
-      "panel.collapse": "收起",
-      "panel.expand": "展开",
       "panel.refresh": "刷新",
       "panel.refresh.hint": "立即重新读取这一步的状态（自动刷新每 0.8 秒一次，这里是不等它的手动兜底）",
       "panel.refresh.done": "已刷新",
@@ -8388,6 +8420,7 @@ window.__ModuleLoader__.load({
       "panel.step.detailclose": "收起分步详情",
       "panel.step.detailaria": "第 {n} 步详情",
       "panel.step.report": "报告",
+      "panel.step.reportnote": "进度汇报：{note}",
       "panel.step.noreport": "这一步还没交报告",
       "panel.step.nosummary": "报告没有摘要",
       "panel.step.artifacts": "产物",
@@ -8480,10 +8513,6 @@ window.__ModuleLoader__.load({
       "panel.inject.revoke.hint": "这条还在收件箱里、当前轮次尚未取用，所以可以撤回。撤回后它不会进入会话；一旦被轮次接下，就只能等它执行。",
       "panel.inject.revoking": "撤回中…",
       "panel.inject.revoke.failed": "撤回失败（宿主未给出原因）",
-      "capsule.aria": "打开工作流地图面板",
-      "capsule.title": "工作流地图",
-      "capsule.progress": "{done}/{total} · {percent}%",
-      "capsule.hint": "点击展开",
     };
 
     var DICT_EN = {
@@ -8498,8 +8527,6 @@ window.__ModuleLoader__.load({
       "panel.progress": "{done}/{total} steps · {percent}%",
       "panel.planning": "Planning…",
       "panel.planning.note": "The plan has not been submitted yet; steps appear after it is.",
-      "panel.collapse": "Collapse",
-      "panel.expand": "Expand",
       "panel.refresh": "Refresh",
       "panel.refresh.hint": "Read this step's state again now (auto-refresh runs every 0.8 s; this is the manual fallback)",
       "panel.refresh.done": "Refreshed",
@@ -8662,6 +8689,7 @@ window.__ModuleLoader__.load({
       "panel.step.detailclose": "Hide step details",
       "panel.step.detailaria": "Step {n} details",
       "panel.step.report": "Report",
+      "panel.step.reportnote": "Progress report: {note}",
       "panel.step.noreport": "No report for this step yet",
       "panel.step.nosummary": "The report has no summary",
       "panel.step.artifacts": "Artifacts",
@@ -8704,10 +8732,6 @@ window.__ModuleLoader__.load({
       "panel.settings.export.downloadmarkdown": "Download .md",
       "panel.settings.export.downloadjson": "Download .json",
       "panel.stale": "Offline (last data shown)",
-      "capsule.aria": "Open the workflow map panel",
-      "capsule.title": "Workflow map",
-      "capsule.progress": "{done}/{total} · {percent}%",
-      "capsule.hint": "Click to expand",
     };
 
     var WF_DICTS = { zh: DICT_ZH, en: DICT_EN };
@@ -8781,7 +8805,7 @@ window.__ModuleLoader__.load({
         function () {
           wfSavePrefs(prefs);
         },
-        [prefs.width, prefs.height, prefs.collapsed, prefs.selectedStep,
+        [prefs.width, prefs.height, prefs.selectedStep,
           prefs.palette, prefs.motion, prefs.detail, prefs.nodeLimit]
       );
 
@@ -8832,7 +8856,7 @@ window.__ModuleLoader__.load({
             return document.visibilityState === "visible" ? WF_POLL_VISIBLE : WF_POLL_HIDDEN;
           }
 
-          function tick() {
+          function tick(force) {
             if (stopped) return;
      // One loop, not one per click. A direct call (the ↻ button, a visibility change)
      // arrives while a scheduled tick is still pending; without this, every call leaves
@@ -8849,6 +8873,9 @@ window.__ModuleLoader__.load({
             }
             controller = typeof AbortController === "function" ? new AbortController() : null;
             var signal = controller ? controller.signal : undefined;
+     // A manual pull reads the body again instead of trusting the cached validator, so a
+     // click is a real re-read of the host rather than another 304 against the old tag.
+            if (force === true) etag = "";
             inflight += 1;
             wfPollOnce(window.fetch, wfPollUrl(sessionId), etag, signal).then(function (result) {
               inflight -= 1;
@@ -8924,7 +8951,7 @@ window.__ModuleLoader__.load({
         error: snap.error,
         refresh: function () {
           var pull = tickRef.current;
-          if (typeof pull === "function") pull();
+          if (typeof pull === "function") pull(true);
         },
       };
     }
@@ -8963,25 +8990,6 @@ window.__ModuleLoader__.load({
         },
         [stamp]
       );
-    }
-
-    /** Alt+W toggles the collapsed state; the listener is removed on unmount. */
-    function wfUseAltW(updatePrefs) {
-      React.useEffect(function () {
-        function onKeyDown(event) {
-          if (!event || !event.altKey || event.ctrlKey || event.metaKey) return;
-          var key = event.key || "";
-          if (!(key === "w" || key === "W" || key === "ω" || event.code === "KeyW")) return;
-          if (typeof event.preventDefault === "function") event.preventDefault();
-          updatePrefs(function (prev) {
-            return { collapsed: !prev.collapsed };
-          });
-        }
-        window.addEventListener("keydown", onKeyDown);
-        return function () {
-          window.removeEventListener("keydown", onKeyDown);
-        };
-      }, []);
     }
 
     /**
@@ -9391,7 +9399,6 @@ window.__ModuleLoader__.load({
       var centeredStep = centeredPair[0];
       var setCenteredStep = centeredPair[1];
       wfUseStyle();
-      wfUseAltW(updatePrefs);
       wfUseSessionReset(sessionId, updatePrefs);
 
       var say = wfMakeSay(props && props.t);
@@ -9424,12 +9431,6 @@ window.__ModuleLoader__.load({
       wfUseSnapshotUrls();
 
       var actions = {
-        onCollapse: function () {
-          updatePrefs({ collapsed: true });
-        },
-        onExpand: function () {
-          updatePrefs({ collapsed: false });
-        },
      // Hot injection is a PAGE, not a split: opening it replaces whatever the right page was
      // showing; closing it closes the page (the composer's draft stays in React state).
         onToggleInject: function () {
@@ -9685,66 +9686,17 @@ window.__ModuleLoader__.load({
       var refreshed = wfFinite(extras.refreshed) === null ? 0 : extras.refreshed;
      // the two attributes the living layer needs. `motion` comes from the system's
      // prefers-reduced-motion preference (pulse.js), `idle` from the model's running flag.
-     // Both live on .wf-root so the capsule is covered as well as the panel.
+     // Both live on .wf-root so every surface inside the panel reads them.
       var motion = extras.motion === "static" ? "static" : "css";
       var idle = extras.idle === true;
      // the layout owns the geometry. There is no dragged width, no pinned height and
      // no viewport clamp any more — the centre column decides both, and the card fills it.
-      var collapsed = prefs.collapsed === true;
       var planning = model.kind === "planning";
      // one sanitised settings record drives the root data attributes and the
      // settings card, so a click can never leave the DOM and the card disagreeing.
      // Read the live prefs, not model.settings: a click must change the root attributes
      // on the same render even before the next poll produces an equivalent model.
       var settings = wfSettingsOf(prefs);
-      if (collapsed) {
-        var capsuleText = planning
-          ? say("panel.planning")
-          : say("capsule.progress", {
-              done: model.progress.done,
-              total: model.progress.total,
-              percent: model.progress.percent,
-            });
-        return h(
-          "div",
-          {
-            className: "wf-root",
-            key: "wf-root",
-            "data-dsh-workflow-map": "root",
-            "data-idle": idle ? "1" : "0",
-            "data-motion": motion,
-            "data-motion-pref": settings.motion,
-            "data-palette": settings.palette,
-            "data-detail": settings.detail,
-            "data-node-limit": String(settings.nodeLimit),
-          },
-     // collapsed = a folded row inside the main area, not a floating capsule.
-     // The row keeps the live count so the panel can be left folded and still be read.
-          h(
-            "div",
-            { className: "wf-capsule-bar", key: "capsule-bar" },
-            h(
-              "button",
-              {
-                type: "button",
-                key: "capsule",
-                className: "wf-capsule",
-                "data-dsh-workflow-map": "capsule",
-                "aria-expanded": "false",
-                "aria-label": say("capsule.aria"),
-                title: say("capsule.title") + " — " + capsuleText,
-                onClick: function () {
-                  wfFire(fire.onExpand);
-                },
-              },
-              h("span", { className: "wf-dot", key: "dot", "aria-hidden": "true" }),
-              h("span", { className: "wf-capsule-text", key: "text" }, capsuleText)
-            ),
-            h("span", { className: "wf-capsule-hint", key: "hint" }, say("capsule.hint"))
-          )
-        );
-      }
-
       var header = h(
         "header",
         { className: "wf-head", key: "head" },
@@ -9813,20 +9765,6 @@ window.__ModuleLoader__.load({
               },
             },
             refreshed > 0 ? say("panel.refresh.done") : "↻"
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              key: "collapse",
-              className: "wf-btn",
-              title: say("panel.collapse"),
-              "aria-label": say("panel.collapse"),
-              onClick: function () {
-                wfFire(fire.onCollapse);
-              },
-            },
-            "‒"
           ),
      // the hot-inject entry is now a NAMED, prominent button (it is
      // prominent and in Chinese), not a ⇄ glyph: the glyph said "split the column", which no longer exists

@@ -97,6 +97,16 @@ function wfRenderStepDetail(h, detail, say, actions, ctx) {
   var endClock = wfFormatClock(endedAt);
   var duration = startedAt !== null && startedAt > 0 && endedAt !== null && endedAt > startedAt ? endedAt - startedAt : null;
   var exitCode = report && wfFinite(report.exitCode) !== null ? Math.round(report.exitCode) : null;
+ // The model's latest report_step_progress note for this step, in blue.
+  var reportNote = typeof detail.reportNote === "string" ? detail.reportNote : "";
+  var noteLine =
+    reportNote === ""
+      ? null
+      : h(
+          "div",
+          { className: "wf-step-report-note", key: "report-note", "data-report-note": "true" },
+          say("panel.step.reportnote", { note: reportNote })
+        );
 
   var head = h(
     "div",
@@ -243,6 +253,7 @@ function wfRenderStepDetail(h, detail, say, actions, ctx) {
       "aria-label": say("panel.step.detailaria", { n: detail.index + 1 }),
     },
     head,
+    noteLine,
     reportBlock,
     stats,
     timing

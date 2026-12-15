@@ -3,7 +3,7 @@
 # 浏览器半不在这里声明，由 package.json 的 dsh.client（platform: web）指向 ./client。
 # id 在整个 profile 的 patch 层里必须唯一。
 #
-# 进度心跳默认开启、间隔 5 分钟，取值来自面板设置卡并持久化到
+# 进度心跳默认关闭（可在设置卡开启，间隔 3 / 5 / 10 / 20 分钟），取值来自面板设置卡并持久化到
 # ~/.dsh/workflow-map/heartbeat.json。组合层若要在配置层固定或关闭，可给本行补一个
 # config 段并把 heartbeat.enabled 设为 false；设置卡的选择仍会覆盖它，因此默认不写。
 

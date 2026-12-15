@@ -64,7 +64,7 @@ Injection state (pending / claimed / retracted) is derived from session events, 
 
 ### Progress heartbeat
 
-Every 5 minutes by default the plugin reminds running sessions to refresh their todo list and report progress. Idle sessions and child sessions are skipped, and an unconsumed reminder is not queued twice. The interval can be set to off / 3 / 5 / 10 / 20 minutes in the settings card and is persisted to `~/.dsh/workflow-map/heartbeat.json`.
+Off by default. Once enabled, the plugin reminds running sessions every N minutes to refresh their todo list and report progress. Idle sessions and child sessions are skipped, and an unconsumed reminder is not queued twice. The interval can be set to 3 / 5 / 10 / 20 minutes (or off) in the settings card and is persisted to `~/.dsh/workflow-map/heartbeat.json`.
 
 ### Settings and export
 
